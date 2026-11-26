@@ -1,0 +1,35 @@
+{
+  "name": "@discord-ai/worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Discord AI Bot BullMQ background worker",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "lint": "eslint src --ext .ts",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist .turbo"
+  },
+  "dependencies": {
+    "@discord-ai/ai": "workspace:*",
+    "@discord-ai/db": "workspace:*",
+    "@discord-ai/integrations": "workspace:*",
+    "@discord-ai/security": "workspace:*",
+    "@discord-ai/shared": "workspace:*",
+    "bullmq": "^5.12.9",
+    "ioredis": "^5.4.1",
+    "pino": "^9.3.1",
+    "pino-pretty": "^11.2.1",
+    "zod": "^3.23.8",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "rimraf": "^6.0.1",
+    "tsx": "^4.16.2",
+    "typescript": "^5.5.3"
+  }
+}

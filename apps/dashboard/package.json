@@ -1,0 +1,41 @@
+{
+  "name": "@discord-ai/dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Discord AI Bot management dashboard (Next.js)",
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev -p 3001",
+    "start": "next start -p 3001",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf .next out .turbo"
+  },
+  "dependencies": {
+    "@discord-ai/shared": "workspace:*",
+    "next": "^14.2.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "@tanstack/react-query": "^5.51.11",
+    "axios": "^1.7.2",
+    "zustand": "^4.5.4",
+    "zod": "^3.23.8",
+    "react-hook-form": "^7.52.1",
+    "@hookform/resolvers": "^3.9.0",
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^2.4.0",
+    "lucide-react": "^0.408.0",
+    "recharts": "^2.12.7",
+    "date-fns": "^3.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "autoprefixer": "^10.4.19",
+    "postcss": "^8.4.39",
+    "rimraf": "^6.0.1",
+    "tailwindcss": "^3.4.6",
+    "typescript": "^5.5.3"
+  }
+}

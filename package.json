@@ -1,0 +1,50 @@
+{
+  "name": "discord-ai-bot",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "description": "Discord AI Bot with a management dashboard, voice support, tickets and owner-authorized moderation",
+  "engines": {
+    "node": ">=22.12.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "build:windows": "pnpm build && node scripts/build-windows.mjs",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "vitest run",
+    "clean": "turbo run clean && rimraf node_modules",
+    "db:generate": "pnpm --filter @discord-ai/db generate",
+    "db:migrate": "pnpm --filter @discord-ai/db migrate:dev",
+    "db:push": "pnpm --filter @discord-ai/db push",
+    "db:seed": "pnpm --filter @discord-ai/db seed",
+    "db:studio": "pnpm --filter @discord-ai/db studio",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",
+    "audit:source": "node scripts/audit-source.mjs"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "husky": "^9.1.4",
+    "lint-staged": "^15.2.7",
+    "prettier": "^3.3.2",
+    "rimraf": "^6.0.1",
+    "turbo": "^2.0.9",
+    "typescript": "^5.5.3",
+    "vitest": "^5.1.1"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md}": [
+      "prettier --write"
+    ]
+  }
+}

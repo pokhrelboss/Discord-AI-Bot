@@ -1,0 +1,681 @@
+// Discord AI Bot - Prisma Schema
+// Generic server configuration and application entities
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ChannelMode {
+  OFF
+  DISABLED
+  MENTION_ONLY
+  SUPPORT_AUTO
+  SMART_CONVERSATION
+  CONVERSATIONAL
+  REPLY_ALL
+  MODERATION_ONLY
+  TICKET
+}
+
+enum TicketStatus {
+  NEW
+  AI_ACTIVE
+  WAITING_CUSTOMER
+  ESCALATION_REQUESTED
+  STAFF_CLAIMED
+  RESOLVED
+  CLOSED
+  REOPENED
+}
+
+enum TicketCategory {
+  SALES_INQUIRY
+  TECHNICAL_SUPPORT
+  ORDERS_BILLING
+  ACCOUNT_LICENSE
+  RESELLER_PARTNER
+  GENERAL_QUESTION
+  REPORT_APPEAL
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum ModerationAction {
+  LOG_ONLY
+  ASK_EDIT
+  DELETE
+  WARN
+  TIMEOUT
+  RESTRICT
+  ESCALATE
+  BAN
+  KICK
+}
+
+enum KnowledgeStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ConsentState {
+  UNKNOWN
+  OPTED_IN
+  OPTED_OUT
+}
+
+enum AuditAction {
+  CONFIG_CHANGE
+  TICKET_CREATE
+  TICKET_CLAIM
+  TICKET_RELEASE
+  TICKET_TRANSFER
+  TICKET_CLOSE
+  TICKET_RESOLVE
+  TICKET_REOPEN
+  STAFF_NOTE
+  MOD_ACTION
+  MOD_APPEAL
+  KNOWLEDGE_PUBLISH
+  CATALOG_SYNC
+  WEBHOOK_RECEIVE
+  AI_KILL_SWITCH
+  ROLE_MAP_CHANGE
+  INTEGRATION_CHANGE
+  SECRET_ROTATE
+  LOGIN_SUCCESS
+  LOGIN_FAILURE
+}
+
+model GuildConfig {
+  id                    String   @id @default(cuid())
+  guildId               String   @unique
+  guildName             String?
+  welcomeChannelId      String?
+  supportCategoryId     String?
+  logChannelId          String?
+  modLogChannelId       String?
+  staffRoleIds          String[] @default([])
+  adminRoleIds          String[] @default([])
+  moderatorRoleIds      String[] @default([])
+  managerRoleIds        String[] @default([])
+  enableAi              Boolean  @default(true)
+  enableTickets         Boolean  @default(true)
+  enableModeration      Boolean  @default(true)
+  enableWelcome         Boolean  @default(false)
+  enableDmAssistance    Boolean  @default(false)
+  aiKillSwitch          Boolean  @default(false)
+  salesKillSwitch       Boolean  @default(false)
+  moderationKillSwitch  Boolean  @default(false)
+  dmKillSwitch          Boolean  @default(false)
+  botPresenceChannelId     String?
+  botStatusText            String?
+  botActivityType          String   @default("Listening")
+  botPresenceStatus        String   @default("online")
+  commandPrefix            String   @default("!")
+  respondToNameTriggers    Boolean  @default(true)
+  enableCommands           Json?
+  maxOpenTicketsPerUser    Int      @default(3)
+  serverKbAutoSync         Boolean  @default(true)
+  serverKbAutoApprove      Boolean  @default(true)
+  serverKbChannelIds       String[] @default([])
+  lastServerKbSyncAt       DateTime?
+  ownerDiscordId           String?
+  generalChannelId         String?
+  voiceEnabled             Boolean  @default(false)
+  voiceAutoJoin            Boolean  @default(true)
+  voiceGuildId             String?
+  voiceChannelId           String?
+  voiceMode                String   @default("social")
+  voiceModel               String?
+  voicePersona             String   @default("Puck")
+  voiceVolume              Int      @default(100)
+  voiceSelfDeaf            Boolean  @default(false)
+  voiceConsentMode         String   @default("opt_in_required")
+  voiceResponseStyle       String   @default("natural")
+  voiceVadThreshold        Float    @default(0.008)
+  voiceBargeInHoldMs       Int      @default(240)
+  voiceSilenceEndMs        Int      @default(420)
+  voiceSendPrivacyNotice   Boolean  @default(true)
+  voiceIdleBehavior        String   @default("stay")
+  voiceMaxSessionMinutes   Int      @default(30)
+  voiceDailyBudgetUsd      Float    @default(5.0)
+  statsConfig              Json?
+  rbacSettings             Json?
+  memoryEnabled            Boolean  @default(true)
+  memoryDefaultOptIn       Boolean  @default(true)
+  memoryRetentionDays      Int      @default(30)
+  memoryMaxItemsPerUser    Int      @default(25)
+  memorySemanticTopK       Int      @default(4)
+  shortTermContextTurns    Int      @default(10)
+  shortTermTtlMinutes      Int      @default(120)
+  voiceMemoryEnabled       Boolean  @default(true)
+  streamUpdateIntervalMs   Int      @default(850)
+  streamInitialDelayMs     Int      @default(500)
+  streamMinChunkChars      Int      @default(48)
+  timezone                 String   @default("UTC")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  channelConfigs        ChannelConfig[]
+  staffMappings         StaffRoleMapping[]
+  tickets               Ticket[]
+  moderationRules       ModerationRule[]
+  moderationEvents      ModerationEvent[]
+  auditLogs             AuditLog[]
+  knowledgeDocs         KnowledgeDocument[]
+  productCatalog        ProductCatalogItem[]
+  integrationConfig     IntegrationConfig?
+  aiProviderConfig      AiProviderConfig?
+  systemJobs            SystemJob[]
+
+  @@map("guild_configs")
+}
+
+model ChannelConfig {
+  id               String      @id @default(cuid())
+  guildId          String
+  channelId        String
+  channelName      String?
+  mode             ChannelMode @default(OFF)
+  cooldownSeconds  Int         @default(3)
+  maxConcurrent    Int         @default(3)
+  personaOverride  String?
+  humorLevel       String      @default("balanced")
+  replyLength      String      @default("short")
+  ignoreRoleIds    String[]    @default([])
+  streamingEnabled Boolean     @default(true)
+  allowedActions   String[]    @default([])
+  triggerKeywords  String[]    @default([])
+  isTicketChannel  Boolean     @default(false)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  guild           GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@unique([guildId, channelId])
+  @@map("channel_configs")
+}
+
+model StaffRoleMapping {
+  id            String   @id @default(cuid())
+  guildId       String
+  discordRoleId String
+  roleName      String?
+  permissions   String[] @default([])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  guild         GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@unique([guildId, discordRoleId])
+  @@map("staff_role_mappings")
+}
+
+model UserConsent {
+  id                String       @id @default(cuid())
+  guildId           String
+  userId            String
+  consentState      ConsentState @default(UNKNOWN)
+  dmOptIn           Boolean      @default(false)
+  salesOptIn        Boolean      @default(false)
+  voiceOptIn        Boolean      @default(false)
+  memoryOptIn       Boolean      @default(true)
+  chatStoppedUntil  DateTime?
+  dataRetention     Boolean      @default(true)
+  deletionRequested Boolean      @default(false)
+  deletionAt        DateTime?
+  consentGivenAt    DateTime?
+  optOutAt          DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@unique([guildId, userId])
+  @@map("user_consents")
+}
+
+model AiProviderConfig {
+  id                 String   @id @default(cuid())
+  guildId            String   @unique
+  providerName               String   @default("gemini")
+  baseUrl                    String   @default("https://openrouter.ai/api/v1")
+  modelId                    String   @default("gemini-2.5-flash-lite")
+  fastModelId                String?
+  strongModelId              String?
+  geminiModelId              String?
+  fallbackModelId            String?
+  fallbackProviderName       String?
+  fallbackBaseUrl            String?
+  fallbackApiKeyEncrypted    String?
+  voiceModelId               String?
+  apiKeyEncrypted            String?
+  credentials                Json?
+  promptOverrides            Json?
+  requestTimeout     Int      @default(15000)
+  maxTokens          Int      @default(512)
+  temperature        Float    @default(0.7)
+  thinkingBudget     Int      @default(0)
+  streamingEnabled   Boolean  @default(true)
+  humorLevel         String   @default("balanced")
+  replyLength        String   @default("short")
+  retrievalTopK      Int      @default(3)
+  retrievalMaxChars  Int      @default(1800)
+  dailyCostCeiling   Float    @default(10.0)
+  monthlyCostCeiling Float    @default(100.0)
+  currentDayCost     Float    @default(0.0)
+  currentMonthCost   Float    @default(0.0)
+  lastResetDay       DateTime?
+  lastResetMonth     DateTime?
+  systemPrompt       String?  @db.Text
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  guild              GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@map("ai_provider_configs")
+}
+
+model KnowledgeDocument {
+  id             String          @id @default(cuid())
+  guildId        String
+  topic          String?
+  title          String
+  content        String          @db.Text
+  aliases        String[]        @default([])
+  sourceType     String          @default("manual")
+  sourceUrl      String?
+  productId      String?
+  status         KnowledgeStatus @default(DRAFT)
+  approvalStatus String          @default("APPROVED")
+  visibility     String          @default("public")
+  tags           String[]        @default([])
+  owner          String?
+  version        Int             @default(1)
+  verifiedAt     DateTime?
+  reviewedAt     DateTime?
+  publishedAt    DateTime?
+  validUntil     DateTime?
+  isStale        Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  guild       GuildConfig         @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  revisions   KnowledgeRevision[]
+
+  @@map("knowledge_documents")
+}
+
+model KnowledgeRevision {
+  id         String   @id @default(cuid())
+  documentId String
+  content    String   @db.Text
+  changedBy  String
+  changeNote String?
+  createdAt  DateTime @default(now())
+
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@map("knowledge_revisions")
+}
+
+model ProductCatalogItem {
+  id                 String   @id @default(cuid())
+  guildId            String
+  name               String
+  slug               String
+  description        String   @db.Text
+  features           String[] @default([])
+  supportedPlatforms String[] @default([])
+  requirements       String?  @db.Text
+  price              Decimal? @db.Decimal(10, 2)
+  currency           String   @default("USD")
+  stockStatus        String   @default("unknown")
+  purchaseUrl        String?
+  isApproved         Boolean  @default(false)
+  isDiscordEligible  Boolean  @default(false)
+  complianceNote     String?
+  lastVerifiedAt     DateTime?
+  externalId         String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  guild              GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@unique([guildId, slug])
+  @@map("product_catalog_items")
+}
+
+model ConversationSession {
+  id               String   @id @default(cuid())
+  guildId          String
+  userId           String
+  channelId        String?
+  ticketId         String?
+  scopeKey         String?  @unique
+  sessionType      String   @default("public")
+  summary          String?  @db.Text
+  summaryUpdatedAt DateTime?
+  isActive         Boolean  @default(true)
+  messageCount     Int      @default(0)
+  lastActivityAt   DateTime @default(now())
+  expiresAt        DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  messages         ConversationMessage[]
+
+  @@map("conversation_sessions")
+}
+
+model ConversationMessage {
+  id         String   @id @default(cuid())
+  sessionId  String
+  role       String
+  authorId   String?
+  authorName String?
+  messageId  String?
+  content    String   @db.Text
+  toolCalls  Json?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  session    ConversationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("conversation_messages")
+}
+
+model AiMemoryItem {
+  id             String    @id @default(cuid())
+  guildId        String
+  userId         String?
+  scopeKey       String?
+  memoryType     String    @default("user_fact")
+  category       String    @default("general")
+  content        String    @db.Text
+  normalizedKey  String
+  confidence     Float     @default(0.85)
+  source         String    @default("chat")
+  isApproved     Boolean   @default(true)
+  expiresAt      DateTime?
+  lastAccessedAt DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([guildId, userId])
+  @@index([guildId, memoryType])
+  @@index([guildId, normalizedKey])
+  @@map("ai_memory_items")
+}
+
+model Ticket {
+  id              String         @id @default(cuid())
+  guildId         String
+  ticketNumber    Int
+  ownerId         String
+  ownerUsername   String?
+  channelId       String?
+  threadId        String?
+  category        TicketCategory @default(GENERAL_QUESTION)
+  priority        TicketPriority @default(NORMAL)
+  status          TicketStatus   @default(NEW)
+  subject         String?
+  consentState    ConsentState   @default(OPTED_IN)
+  aiCopilotActive Boolean        @default(false)
+  closedAt        DateTime?
+  resolvedAt      DateTime?
+  lastActivityAt  DateTime       @default(now())
+  autoCloseAt     DateTime?
+  slaDeadline     DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  guild           GuildConfig          @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  events          TicketEvent[]
+  assignments     TicketAssignment[]
+  notes           TicketInternalNote[]
+
+  @@unique([guildId, ticketNumber])
+  @@map("tickets")
+}
+
+model TicketEvent {
+  id         String        @id @default(cuid())
+  ticketId   String
+  actorId    String?
+  actorType  String        @default("system")
+  eventType  String
+  fromStatus TicketStatus?
+  toStatus   TicketStatus?
+  metadata   Json?
+  createdAt  DateTime      @default(now())
+
+  ticket     Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@map("ticket_events")
+}
+
+model TicketAssignment {
+  id            String    @id @default(cuid())
+  ticketId      String
+  staffId       String
+  staffUsername String?
+  claimedAt     DateTime  @default(now())
+  releasedAt    DateTime?
+  isActive      Boolean   @default(true)
+
+  ticket        Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@map("ticket_assignments")
+}
+
+model TicketInternalNote {
+  id            String   @id @default(cuid())
+  ticketId      String
+  authorId      String
+  authorName    String?
+  content       String   @db.Text
+  isAiGenerated Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  ticket        Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@map("ticket_internal_notes")
+}
+
+model ModerationRule {
+  id                  String           @id @default(cuid())
+  guildId             String
+  name                String
+  description         String?
+  ruleType            String
+  pattern             String?
+  patternFlags        String?
+  domains             String[]         @default([])
+  keywords            String[]         @default([])
+  severity            Int              @default(1)
+  action              ModerationAction @default(LOG_ONLY)
+  escalateTo          String?
+  exemptRoles         String[]         @default([])
+  exemptChannels      String[]         @default([])
+  channelScope        String[]         @default([])
+  confidenceThreshold Float            @default(0.8)
+  isDryRun            Boolean          @default(false)
+  isEnabled           Boolean          @default(true)
+  expiresAt           DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  guild               GuildConfig       @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  events              ModerationEvent[]
+
+  @@map("moderation_rules")
+}
+
+model ModerationEvent {
+  id             String           @id @default(cuid())
+  guildId        String
+  ruleId         String?
+  targetUserId   String
+  targetUsername String?
+  actorId        String?
+  actorType      String           @default("bot")
+  channelId      String?
+  messageId      String?
+  contentSnippet String?
+  matchedPattern String?
+  confidence     Float?
+  action         ModerationAction
+  actionResult   String?
+  isDryRun       Boolean          @default(false)
+  isReversed     Boolean          @default(false)
+  reversedAt     DateTime?
+  reversedBy     String?
+  createdAt      DateTime         @default(now())
+
+  guild          GuildConfig       @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+  rule           ModerationRule?   @relation(fields: [ruleId], references: [id])
+  appeals        ModerationAppeal[]
+
+  @@map("moderation_events")
+}
+
+model ModerationAppeal {
+  id         String   @id @default(cuid())
+  eventId    String
+  userId     String
+  reason     String   @db.Text
+  status     String   @default("pending")
+  reviewerId String?
+  reviewNote String?  @db.Text
+  reviewedAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  event      ModerationEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@map("moderation_appeals")
+}
+
+model AuditLog {
+  id           String      @id @default(cuid())
+  guildId      String?
+  actorId      String?
+  actorType    String      @default("user")
+  action       AuditAction
+  resourceId   String?
+  resourceType String?
+  details      Json?
+  ipAddress    String?
+  createdAt    DateTime    @default(now())
+
+  guild        GuildConfig? @relation(fields: [guildId], references: [guildId])
+
+  @@map("audit_logs")
+}
+
+model IntegrationConfig {
+  id                     String   @id @default(cuid())
+  guildId                String   @unique
+  websiteBaseUrl         String?
+  catalogEndpoint        String?
+  ordersEndpoint         String?
+  webhookSecretEncrypted String?
+  isEnabled              Boolean  @default(false)
+  lastSyncAt             DateTime?
+  syncStatus             String?
+  circuitBreaker         Boolean  @default(false)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  guild                  GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@map("integration_configs")
+}
+
+model WebhookReceipt {
+  id             String   @id @default(cuid())
+  guildId        String?
+  idempotencyKey String   @unique
+  source         String
+  eventType      String
+  payload        Json?
+  signatureValid Boolean
+  processed      Boolean  @default(false)
+  processedAt    DateTime?
+  error          String?
+  createdAt      DateTime @default(now())
+
+  @@map("webhook_receipts")
+}
+
+model AiUsageRecord {
+  id               String   @id @default(cuid())
+  guildId          String?
+  channelId        String?
+  userId           String?
+  sessionId        String?
+  model            String
+  promptTokens     Int      @default(0)
+  completionTokens Int      @default(0)
+  totalTokens      Int      @default(0)
+  estimatedCost    Float    @default(0.0)
+  latencyMs        Int?
+  success          Boolean  @default(true)
+  errorType        String?
+  createdAt        DateTime @default(now())
+
+  @@map("ai_usage_records")
+}
+
+model SystemJob {
+  id          String   @id @default(cuid())
+  guildId     String?
+  jobType     String
+  status      String   @default("pending")
+  payload     Json?
+  result      Json?
+  error       String?
+  attempts    Int      @default(0)
+  maxAttempts Int      @default(3)
+  scheduledAt DateTime @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  guild       GuildConfig? @relation(fields: [guildId], references: [guildId])
+
+  @@map("system_jobs")
+}
+
+model StaffSession {
+  id             String   @id @default(cuid())
+  userId         String
+  guildId        String
+  username       String?
+  discriminator  String?
+  avatar         String?
+  accessToken    String?
+  refreshToken   String?
+  tokenExpiresAt DateTime?
+  roles          String[] @default([])
+  permissions    String[] @default([])
+  sessionToken   String   @unique @default(cuid())
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("staff_sessions")
+}

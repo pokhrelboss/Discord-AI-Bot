@@ -1,0 +1,32 @@
+{
+  "name": "@discord-ai/integrations",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Discord AI Bot website connectors, catalog synchronization and webhook verification",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist .turbo"
+  },
+  "dependencies": {
+    "@discord-ai/db": "workspace:*",
+    "@discord-ai/shared": "workspace:*",
+    "axios": "^1.7.2",
+    "pino": "^9.3.1",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "rimraf": "^6.0.1",
+    "typescript": "^5.5.3"
+  }
+}

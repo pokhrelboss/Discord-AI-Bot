@@ -1,0 +1,30 @@
+-- Upgrade v3: Server Statistics & Role Counting, Tiered Models, Credential Vault, Prompt Overrides, Extended Voice & Admin RBAC Controls
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "botStatusText" TEXT;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "botActivityType" TEXT NOT NULL DEFAULT 'Listening';
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "botPresenceStatus" TEXT NOT NULL DEFAULT 'online';
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "commandPrefix" TEXT NOT NULL DEFAULT '!';
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "respondToNameTriggers" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "enableCommands" JSONB;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "maxOpenTicketsPerUser" INTEGER NOT NULL DEFAULT 3;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "serverKbAutoSync" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "serverKbAutoApprove" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "serverKbChannelIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "lastServerKbSyncAt" TIMESTAMP(3);
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "voiceSelfDeaf" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "voiceConsentMode" TEXT NOT NULL DEFAULT 'opt_in_required';
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "voiceResponseStyle" TEXT NOT NULL DEFAULT 'natural';
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "voiceVadThreshold" DOUBLE PRECISION NOT NULL DEFAULT 0.008;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "voiceBargeInHoldMs" INTEGER NOT NULL DEFAULT 240;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "voiceSilenceEndMs" INTEGER NOT NULL DEFAULT 420;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "voiceSendPrivacyNotice" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "statsConfig" JSONB;
+ALTER TABLE "guild_configs" ADD COLUMN IF NOT EXISTS "rbacSettings" JSONB;
+
+ALTER TABLE "ai_provider_configs" ADD COLUMN IF NOT EXISTS "fastModelId" TEXT;
+ALTER TABLE "ai_provider_configs" ADD COLUMN IF NOT EXISTS "strongModelId" TEXT;
+ALTER TABLE "ai_provider_configs" ADD COLUMN IF NOT EXISTS "geminiModelId" TEXT;
+ALTER TABLE "ai_provider_configs" ADD COLUMN IF NOT EXISTS "fallbackProviderName" TEXT;
+ALTER TABLE "ai_provider_configs" ADD COLUMN IF NOT EXISTS "fallbackBaseUrl" TEXT;
+ALTER TABLE "ai_provider_configs" ADD COLUMN IF NOT EXISTS "fallbackApiKeyEncrypted" TEXT;
+ALTER TABLE "ai_provider_configs" ADD COLUMN IF NOT EXISTS "credentials" JSONB;
+ALTER TABLE "ai_provider_configs" ADD COLUMN IF NOT EXISTS "promptOverrides" JSONB;

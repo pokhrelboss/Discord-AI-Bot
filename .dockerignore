@@ -1,0 +1,14 @@
+.git
+node_modules
+**/node_modules
+.env*
+*.env
+**/Data
+**/data
+**/logs
+**/Logs
+local_store*.json
+.runtime
+releases
+**/.next*
+**/dist

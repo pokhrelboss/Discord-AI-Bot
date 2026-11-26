@@ -1,0 +1,37 @@
+# Local credentials, configuration and user data
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite*
+*.db
+local_store*.json
+**/Data/
+**/data/
+**/Logs/
+**/logs/
+.runtime/
+releases/
+backups/
+*.log
+*.wav
+*.mp3
+*.pcm
+# Dependencies, build artifacts and caches
+node_modules/
+.pnpm-store/
+dist/
+build/
+.next*/
+out/
+.turbo/
+coverage/
+*.tsbuildinfo
+# Local editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
