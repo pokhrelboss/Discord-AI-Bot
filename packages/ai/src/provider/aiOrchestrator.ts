@@ -459,7 +459,11 @@ export class AiOrchestrator {
       }
     }
     if (knowledgeContext) {
-      systemParts.push(`=== VERIFIED Discord AI Bot & SERVER CONTEXT ===\n${knowledgeContext}`);
+      const brandLabel = (guild?.guildName && guild.guildName !== 'Discord Community'
+        ? guild.guildName
+        : 'BRAND & SERVER'
+      ).toUpperCase();
+      systemParts.push(`=== VERIFIED ${brandLabel} KNOWLEDGE BASE ===\n${knowledgeContext}`);
     }
     if (customContext) {
       systemParts.push(`=== ADDITIONAL CONTEXT ===\n${customContext}`);
@@ -525,10 +529,12 @@ export class AiOrchestrator {
     const timeoutMs = Math.min(aiCfg?.requestTimeout || 15000, 20000);
     const maxTokens =
       route.path === 'fast_casual'
-        ? Math.min(aiCfg?.maxTokens || 180, 140)
-        : modelTier === 'strong'
-          ? Math.max(aiCfg?.maxTokens || 512, 650)
-          : Math.min(aiCfg?.maxTokens || 256, 200);
+        ? Math.min(aiCfg?.maxTokens || 320, 350)
+        : route.intent === 'PRODUCT_CATALOG' ||
+            activePromptKey === 'CATALOG_ASSISTANT' ||
+            modelTier === 'strong'
+          ? Math.max(aiCfg?.maxTokens || 1000, 1000)
+          : Math.max(aiCfg?.maxTokens || 650, 700);
     const temperature = aiCfg?.temperature ?? 0.7;
     const thinkingBudget =
       modelTier === 'strong'

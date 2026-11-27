@@ -476,7 +476,7 @@ export async function bindActiveGuild(
           id: `ch_${genCh.id}`,
           channelId: genCh.id,
           channelName: `#${genCh.name}`,
-          mode: 'REPLY_ALL',
+          mode: 'SMART_CONVERSATION',
           cooldownSeconds: 2,
           maxConcurrent: 3,
           humorLevel: 'balanced',
@@ -494,6 +494,32 @@ export async function bindActiveGuild(
       cfg.statsConfig.counterChannels = (cfg.statsConfig.counterChannels || []).filter((c) =>
         validChannelIds.has(c.channelId)
       );
+    }
+
+    if (cfg.securityConfig) {
+      if (
+        cfg.securityConfig.logsChannelId &&
+        !validChannelIds.has(cfg.securityConfig.logsChannelId)
+      ) {
+        cfg.securityConfig.logsChannelId = null;
+      }
+      if (
+        cfg.securityConfig.quarantineRoleId &&
+        !validRoleIds.has(cfg.securityConfig.quarantineRoleId)
+      ) {
+        cfg.securityConfig.quarantineRoleId = null;
+      }
+    }
+
+    for (const doc of data.knowledgeDocuments || []) {
+      if (!doc.guildId || doc.guildId === 'default-guild') {
+        doc.guildId = targetGuild.id;
+      }
+    }
+    for (const prod of data.products || []) {
+      if (!prod.guildId || prod.guildId === 'default-guild') {
+        prod.guildId = targetGuild.id;
+      }
     }
 
     if (switched || (data.voiceRuntime.guildId && data.voiceRuntime.guildId !== targetGuild.id)) {

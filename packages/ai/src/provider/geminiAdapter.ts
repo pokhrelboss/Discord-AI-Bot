@@ -179,7 +179,7 @@ export class GeminiAdapter {
       const cfg: Record<string, any> = {
         ...(params.systemInstruction.trim() ? { systemInstruction: params.systemInstruction } : {}),
         temperature: params.temperature ?? 0.7,
-        maxOutputTokens: params.maxTokens ?? 400,
+        maxOutputTokens: params.maxTokens ?? 900,
       };
       if (includeThinkingConfig && params.thinkingBudget !== undefined) {
         const isGemini3OrNewer = /^gemini-(?:3|4)/i.test(targetModel);

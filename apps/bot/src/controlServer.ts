@@ -9,6 +9,29 @@ import {
 import { voiceSessionManager } from './voice/voiceSessionManager.js';
 import { serverKnowledgeService } from './services/serverKnowledgeService.js';
 import { serverStatsService } from './services/serverStatsService.js';
+import {
+  quarantineUser,
+  setPanicModeAction,
+  snapshotGuildStructure,
+  unquarantineUser,
+} from './services/securityService.js';
+import {
+  claimTicketAction,
+  closeTicketAction,
+  deleteTicketChannelAction,
+  findTicketById,
+  generateAndSaveTranscript,
+  publishSupportPanelToChannel,
+  recordTicketAssistantOrStaffMessage,
+  renameTicketChannelAction,
+  reopenTicketAction,
+  resolveTicketAction,
+  sendCloseRequestAction,
+  syncPublishedPanels,
+  unclaimTicketAction,
+  updateTicketMemberAccessAction,
+  updateTicketPriorityAction,
+} from './services/ticketService.js';
 import { applyBotPresence } from './events/ready.js';
 import {
   bindActiveGuild,
@@ -108,7 +131,65 @@ export function startBotControlServer(client: Client, port = 3002): http.Server 
             const gId = body.guildId || localStore.getData().guildConfig.guildId;
             await serverKnowledgeService.syncGuildNow(gId);
           }
+          if (body.scope === 'tickets' || body.scope === 'all') {
+            const gId = body.guildId || localStore.getData().guildConfig.guildId;
+            void syncPublishedPanels(client, gId).catch(() => {});
+          }
+          if (body.scope === 'security' || body.scope === 'all') {
+            const gId = body.guildId || localStore.getData().guildConfig.guildId;
+            const guild = gId ? client.guilds.cache.get(gId) : resolvePreferredGuild(client);
+            if (guild) snapshotGuildStructure(guild);
+          }
           return res.end(JSON.stringify({ ok: true, reloadedAt: new Date().toISOString() }));
+        }
+
+        if (url === '/security/panic') {
+          const gId = body.guildId || localStore.getData().guildConfig.guildId;
+          const guild = gId ? client.guilds.cache.get(gId) : resolvePreferredGuild(client);
+          if (!guild) {
+            res.statusCode = 404;
+            return res.end(JSON.stringify({ ok: false, error: 'Discord guild unavailable' }));
+          }
+          const result = await setPanicModeAction(
+            guild,
+            Boolean(body.enabled),
+            body.actorId || 'dashboard',
+            body.reason || 'Dashboard Emergency Panic Toggle'
+          );
+          return res.end(JSON.stringify({ ok: true, ...result }));
+        }
+
+        if (url === '/security/quarantine') {
+          const gId = body.guildId || localStore.getData().guildConfig.guildId;
+          const guild = gId ? client.guilds.cache.get(gId) : resolvePreferredGuild(client);
+          if (!guild || !body.userId) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ ok: false, error: 'guild and userId are required' }));
+          }
+          const resQ = await quarantineUser({
+            guild,
+            targetId: body.userId,
+            actorId: body.actorId || 'dashboard',
+            reason: body.reason || 'Quarantined via Dashboard',
+          });
+          if (!resQ.ok) res.statusCode = 400;
+          return res.end(JSON.stringify(resQ));
+        }
+
+        if (url === '/security/unquarantine') {
+          const gId = body.guildId || localStore.getData().guildConfig.guildId;
+          const guild = gId ? client.guilds.cache.get(gId) : resolvePreferredGuild(client);
+          if (!guild || !body.userId) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ ok: false, error: 'guild and userId are required' }));
+          }
+          const resU = await unquarantineUser({
+            guild,
+            targetId: body.userId,
+            actorId: body.actorId || 'dashboard',
+            reason: body.reason || 'Released via Dashboard',
+          });
+          return res.end(JSON.stringify(resU));
         }
 
         if (url === '/guilds/switch') {
@@ -208,6 +289,183 @@ export function startBotControlServer(client: Client, port = 3002): http.Server 
           if (body.scopeKey) {
             conversationMemory.clearScope(body.scopeKey);
           }
+          return res.end(JSON.stringify({ ok: true }));
+        }
+
+        if (url === '/tickets/publish-panel') {
+          const store = localStore.getData();
+          const guildId = body.guildId || store.guildConfig.guildId;
+          const guild = guildId ? client.guilds.cache.get(guildId) : resolvePreferredGuild(client);
+          if (!guild || !body.channelId) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ ok: false, error: 'guild and channelId are required' }));
+          }
+          const ch =
+            guild.channels.cache.get(body.channelId) ||
+            (await guild.channels.fetch(body.channelId).catch(() => null));
+          if (!ch || !('send' in ch)) {
+            res.statusCode = 404;
+            return res.end(JSON.stringify({ ok: false, error: 'Target text channel not found' }));
+          }
+          const published = await publishSupportPanelToChannel(guild, ch as any, body.panelId);
+          if (!published.ok) res.statusCode = 500;
+          return res.end(JSON.stringify(published));
+        }
+
+        if (url === '/tickets/sync-panels') {
+          const gId = body.guildId || localStore.getData().guildConfig.guildId;
+          const updated = await syncPublishedPanels(client, gId);
+          return res.end(JSON.stringify({ ok: true, updated }));
+        }
+
+        if (url.startsWith('/tickets/') && url.endsWith('/reply')) {
+          const ticketId = url.split('/')[2];
+          const ticket = ticketId ? await findTicketById(ticketId) : null;
+          if (!ticket || !ticket.channelId) {
+            res.statusCode = 404;
+            return res.end(JSON.stringify({ ok: false, error: 'Ticket or channel not found' }));
+          }
+          const guild = client.guilds.cache.get(ticket.guildId) || resolvePreferredGuild(client);
+          const ch = guild
+            ? guild.channels.cache.get(ticket.channelId) ||
+              (await guild.channels.fetch(ticket.channelId).catch(() => null))
+            : null;
+          if (!ch || !('send' in ch)) {
+            res.statusCode = 404;
+            return res.end(JSON.stringify({ ok: false, error: 'Discord ticket channel missing' }));
+          }
+
+          const content = String(body.content || '').trim();
+          if (!content) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ ok: false, error: 'content is required' }));
+          }
+
+          const staffLabel = body.staffUsername || 'Staff';
+          const sent = await (ch as any).send({
+            content: `**${staffLabel} (Staff):** ${content}`.slice(0, 1950),
+            allowedMentions: { parse: [] },
+          });
+
+          recordTicketAssistantOrStaffMessage({
+            ticketId: ticket.id,
+            authorId: body.staffId || 'staff_dashboard',
+            authorName: `${staffLabel} (Dashboard)`,
+            isBot: false,
+            isStaff: true,
+            content,
+            messageId: sent.id,
+          });
+
+          if (body.markWaitingCustomer) {
+            localStore.updateData((d) => {
+              const t = (d.tickets || []).find((x: any) => x.id === ticket.id);
+              if (t && t.status !== 'CLOSED') {
+                t.status = 'WAITING_CUSTOMER';
+              }
+            });
+          }
+
+          return res.end(JSON.stringify({ ok: true, messageId: sent.id }));
+        }
+
+        if (url.startsWith('/tickets/') && url.endsWith('/sync')) {
+          const ticketId = url.split('/')[2];
+          const ticket = ticketId ? await findTicketById(ticketId) : null;
+          if (!ticket) {
+            res.statusCode = 404;
+            return res.end(JSON.stringify({ ok: false, error: 'Ticket not found' }));
+          }
+          const guild = client.guilds.cache.get(ticket.guildId) || resolvePreferredGuild(client);
+          if (!guild) {
+            res.statusCode = 404;
+            return res.end(JSON.stringify({ ok: false, error: 'Discord guild unavailable' }));
+          }
+
+          const action = String(body.action || '');
+          const actorId = body.actorId || 'dashboard_staff';
+          const actorUsername = body.actorUsername || 'Dashboard Staff';
+
+          if (action === 'claim') {
+            const updated = await claimTicketAction({
+              guild,
+              ticket,
+              staffId: actorId,
+              staffUsername: actorUsername,
+            });
+            return res.end(JSON.stringify({ ok: true, ticket: updated }));
+          }
+          if (action === 'unclaim') {
+            const updated = await unclaimTicketAction({ guild, ticket, actorId, actorUsername });
+            return res.end(JSON.stringify({ ok: true, ticket: updated }));
+          }
+          if (action === 'close_request') {
+            await sendCloseRequestAction({ guild, ticket, actorId, reason: body.reason });
+            return res.end(JSON.stringify({ ok: true }));
+          }
+          if (action === 'resolve') {
+            const updated = await resolveTicketAction({ guild, ticket, actorId });
+            return res.end(JSON.stringify({ ok: true, ticket: updated }));
+          }
+          if (action === 'close') {
+            const closed = await closeTicketAction({
+              client,
+              guild,
+              ticket,
+              actorId,
+              actorUsername,
+              reason: body.reason,
+              deleteImmediately: Boolean(body.deleteImmediately),
+            });
+            return res.end(JSON.stringify({ ok: true, ...closed }));
+          }
+          if (action === 'reopen') {
+            const updated = await reopenTicketAction({
+              client,
+              guild,
+              ticket,
+              actorId,
+              actorUsername,
+            });
+            return res.end(JSON.stringify({ ok: true, ticket: updated }));
+          }
+          if (action === 'delete') {
+            await deleteTicketChannelAction({ guild, ticket, actorId, actorUsername });
+            return res.end(JSON.stringify({ ok: true }));
+          }
+          if (action === 'priority' && body.priority) {
+            const updated = await updateTicketPriorityAction({
+              guild,
+              ticket,
+              priority: body.priority,
+              actorId,
+            });
+            return res.end(JSON.stringify({ ok: true, ticket: updated }));
+          }
+          if (action === 'transcript') {
+            const transcript = await generateAndSaveTranscript(guild, ticket, true);
+            return res.end(JSON.stringify({ ok: true, messageCount: transcript.messageCount }));
+          }
+          if (action === 'rename' && body.channelName) {
+            const renamed = await renameTicketChannelAction({
+              guild,
+              ticket,
+              newName: body.channelName,
+              actorId,
+            });
+            return res.end(JSON.stringify(renamed));
+          }
+          if ((action === 'add_user' || action === 'remove_user') && body.targetUserId) {
+            const memRes = await updateTicketMemberAccessAction({
+              guild,
+              ticket,
+              rawUserInput: body.targetUserId,
+              mode: action === 'add_user' ? 'add' : 'remove',
+              actorId,
+            });
+            return res.end(JSON.stringify(memRes));
+          }
+
           return res.end(JSON.stringify({ ok: true }));
         }
       }

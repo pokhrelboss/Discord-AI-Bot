@@ -266,12 +266,13 @@ const guildsRoute: FastifyPluginAsync = async (fastify) => {
       };
     });
 
+    const { ticketConfig: _ignoredTicketCfg, ...prismaSafeBody } = body || {};
     const dbUpdated = await withDbFallback<any>(
       () =>
         prisma.guildConfig.upsert({
           where: { guildId },
-          update: body,
-          create: { guildId, ...body },
+          update: prismaSafeBody,
+          create: { guildId, ...prismaSafeBody },
         }),
       () => updatedLocal.guildConfig
     );

@@ -21,6 +21,7 @@ import usersRoute from './routes/users.js';
 import voiceRoute from './routes/voice.js';
 import statsRoute from './routes/stats.js';
 import memoryRoute from './routes/memory.js';
+import securityRoute from './routes/security.js';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -93,6 +94,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await server.register(voiceRoute, { prefix: '/api/v1/voice' });
   await server.register(statsRoute, { prefix: '/api/v1/stats' });
   await server.register(memoryRoute, { prefix: '/api/v1/memory' });
+  await server.register(securityRoute, { prefix: '/api/v1/security' });
 
   // Direct alias route /api/ai
   await server.register(aiRoute, { prefix: '/api/ai' });

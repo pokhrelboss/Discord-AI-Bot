@@ -171,6 +171,7 @@ export async function fetchTickets(params?: {
   guildId?: string | undefined;
   status?: string | undefined;
   category?: string | undefined;
+  priority?: string | undefined;
   search?: string | undefined;
 }) {
   const gid = params?.guildId || (await getActiveGuildId());
@@ -194,6 +195,11 @@ export async function claimTicket(
   return res.data;
 }
 
+export async function unclaimTicket(id: string) {
+  const res = await apiClient.post(`/api/v1/tickets/${id}/unclaim`, {});
+  return res.data;
+}
+
 export async function resolveTicket(id: string) {
   const res = await apiClient.post(`/api/v1/tickets/${id}/resolve`, {});
   return res.data;
@@ -206,6 +212,111 @@ export async function closeTicket(id: string, reason?: string) {
 
 export async function reopenTicket(id: string) {
   const res = await apiClient.post(`/api/v1/tickets/${id}/reopen`, {});
+  return res.data;
+}
+
+export async function deleteTicketChannel(id: string) {
+  const res = await apiClient.delete(`/api/v1/tickets/${id}`);
+  return res.data;
+}
+
+export async function updateTicketMeta(
+  id: string,
+  data: { priority?: string; subject?: string; category?: string }
+) {
+  const res = await apiClient.patch(`/api/v1/tickets/${id}`, data);
+  return res.data;
+}
+
+export async function replyToTicket(
+  id: string,
+  content: string,
+  markWaitingCustomer = false
+) {
+  const res = await apiClient.post(`/api/v1/tickets/${id}/reply`, {
+    content,
+    markWaitingCustomer,
+  });
+  return res.data;
+}
+
+export async function updateTicketMember(
+  id: string,
+  action: 'add' | 'remove',
+  targetUserId: string
+) {
+  const res = await apiClient.post(`/api/v1/tickets/${id}/members`, { action, targetUserId });
+  return res.data;
+}
+
+export async function renameTicketChannel(id: string, channelName: string) {
+  const res = await apiClient.post(`/api/v1/tickets/${id}/rename`, { channelName });
+  return res.data;
+}
+
+export async function fetchTicketTranscript(id: string, refresh = false) {
+  const res = await apiClient.get(`/api/v1/tickets/${id}/transcript`, {
+    params: { format: 'json', ...(refresh ? { refresh: '1' } : {}) },
+  });
+  return res.data;
+}
+
+export async function downloadTicketTranscript(
+  id: string,
+  ticketNumber: number,
+  format: 'html' | 'text' = 'html'
+) {
+  const res = await apiClient.get(`/api/v1/tickets/${id}/transcript`, {
+    params: { format, refresh: '1' },
+    responseType: 'blob',
+  });
+  const blob = new Blob([res.data], {
+    type: format === 'html' ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ticket-${String(ticketNumber || 0).padStart(4, '0')}-transcript.${format === 'html' ? 'html' : 'txt'}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function fetchTicketSettings(guildId?: string) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.get(`/api/v1/tickets/settings/${gid}`);
+  return res.data;
+}
+
+export async function updateTicketSettings(data: any, guildId?: string) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.put(`/api/v1/tickets/settings/${gid}`, data);
+  return res.data;
+}
+
+export async function publishTicketPanel(
+  channelId: string,
+  panelId?: string,
+  guildId?: string
+) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.post('/api/v1/tickets/publish-panel', {
+    guildId: gid,
+    channelId,
+    ...(panelId ? { panelId } : {}),
+  });
+  return res.data;
+}
+
+export async function syncPublishedTicketPanels(guildId?: string) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.post('/api/v1/tickets/sync-panels', { guildId: gid });
+  return res.data;
+}
+
+export async function sendTicketCloseRequest(id: string, reason?: string) {
+  const res = await apiClient.post(`/api/v1/tickets/${id}/close-request`, { reason });
   return res.data;
 }
 
@@ -308,6 +419,12 @@ export async function rollbackKnowledgeRevision(id: string, revisionId: string) 
 
 export async function reseedKnowledgeV2() {
   const res = await apiClient.post('/api/v1/knowledge/reseed-v2', {});
+  return res.data;
+}
+
+export async function seedKnifeBabyKnowledge(guildId?: string) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.post('/api/v1/knowledge/seed-knife-baby', { guildId: gid });
   return res.data;
 }
 
@@ -730,5 +847,79 @@ export async function updateMemoryAndStreamingSettings(
 ) {
   const gid = guildId || (await getActiveGuildId());
   const res = await apiClient.put(`/api/v1/memory/${gid}/settings`, data);
+  return res.data;
+}
+
+// === Flantic Security & Anti-Nuke Shield ===
+export async function fetchSecuritySettings(guildId?: string) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.get(`/api/v1/security/settings/${gid}`);
+  return res.data;
+}
+
+export async function updateSecuritySettings(data: any, guildId?: string) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.put(`/api/v1/security/settings/${gid}`, data);
+  return res.data;
+}
+
+export async function fetchSecurityEvents(params?: {
+  guildId?: string;
+  module?: string;
+  severity?: string;
+  limit?: number;
+}) {
+  const gid = params?.guildId || (await getActiveGuildId());
+  const res = await apiClient.get('/api/v1/security/events', {
+    params: {
+      guildId: gid,
+      ...(params?.module ? { module: params.module } : {}),
+      ...(params?.severity ? { severity: params.severity } : {}),
+      ...(params?.limit ? { limit: params.limit } : {}),
+    },
+  });
+  return res.data;
+}
+
+export async function toggleSecurityPanic(enabled: boolean, reason?: string, guildId?: string) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.post(`/api/v1/security/panic/${gid}`, { enabled, reason });
+  return res.data;
+}
+
+export async function quarantineSecurityUser(userId: string, reason?: string, guildId?: string) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.post(`/api/v1/security/quarantine/${gid}`, { userId, reason });
+  return res.data;
+}
+
+export async function unquarantineSecurityUser(userId: string, guildId?: string) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.post(`/api/v1/security/unquarantine/${gid}/${userId}`, {});
+  return res.data;
+}
+
+export async function updateSecurityWhitelist(
+  payload: {
+    action: 'add' | 'remove';
+    targetId: string;
+    targetType?: 'user' | 'role';
+    permissions?: string[];
+    label?: string;
+  },
+  guildId?: string
+) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.post(`/api/v1/security/whitelist/${gid}`, payload);
+  return res.data;
+}
+
+export async function updateSecurityExtraOwner(
+  action: 'add' | 'remove',
+  userId: string,
+  guildId?: string
+) {
+  const gid = guildId || (await getActiveGuildId());
+  const res = await apiClient.post(`/api/v1/security/extraowner/${gid}`, { action, userId });
   return res.data;
 }

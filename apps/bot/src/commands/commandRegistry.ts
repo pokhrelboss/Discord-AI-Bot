@@ -7,6 +7,7 @@ import * as ticketCmd from './ticket.js';
 import * as configCmd from './config.js';
 import * as modCmd from './mod.js';
 import * as voiceCmd from './voice.js';
+import * as securityCmd from './security.js';
 import { PUBLIC_SLASH_COMMANDS, isPublicSlashCommand } from './commandAccess.js';
 
 export const BOT_COMMAND_MODULES = [
@@ -19,6 +20,7 @@ export const BOT_COMMAND_MODULES = [
   configCmd,
   modCmd,
   voiceCmd,
+  securityCmd,
 ];
 
 /**

@@ -5,6 +5,8 @@ import { logger } from '../index.js';
 import { voiceSessionManager } from '../voice/voiceSessionManager.js';
 import { serverKnowledgeService } from '../services/serverKnowledgeService.js';
 import { serverStatsService } from '../services/serverStatsService.js';
+import { snapshotGuildStructure } from '../services/securityService.js';
+import { startTicketMaintenanceTimer } from '../services/ticketService.js';
 import { bindActiveGuild, resolvePreferredGuild } from '../services/guildService.js';
 
 export const name = Events.ClientReady;
@@ -73,10 +75,12 @@ export async function execute(client: Client): Promise<void> {
   serverKnowledgeService.init(client);
   serverStatsService.init(client);
   voiceSessionManager.init(client);
+  startTicketMaintenanceTimer(client);
 
   // Resolve and bind active guild deterministically (cleans stale channels on server change)
   const preferredGuild = resolvePreferredGuild(client);
   if (preferredGuild) {
+    snapshotGuildStructure(preferredGuild);
     await bindActiveGuild(client, preferredGuild, {
       deployCommands: false,
       reason: 'client_ready',

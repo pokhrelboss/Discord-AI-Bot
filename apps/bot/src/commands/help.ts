@@ -8,21 +8,18 @@ export const data = new SlashCommandBuilder()
 export async function execute(interaction: ChatInputCommandInteraction) {
   const embed = new EmbedBuilder()
     .setColor(COLORS.PRIMARY)
-    .setTitle('Discord AI Bot Operations Platform — Command Guide')
+    .setTitle('KNIFE.BABY — Command & Assistant Guide')
     .setDescription(
-      `Welcome to Discord AI Bot. Below are the primary commands and assistance features available in this server:\n\n` +
-        `**Community & AI Commands:**\n` +
-        `• \`/ask <question>\` — Ask questions answered from our verified knowledge base\n` +
-        `• \`/products\` — Explore products approved by this server\n` +
-        `• \`/support\` — Access the support panel and ticket creation options\n` +
-        `• \`/privacy\` — Review data retention policies and request data deletion\n\n` +
-        `• \`/voice privacy\` — View voice privacy details\n` +
-        `• \`/voice opt-in\` or \`/voice opt-out\` — Choose whether to join voice conversations\n\n` +
-        `**Ticket Helpdesk:**\n` +
-        `• \`/ticket open [category]\` — Open a private customer support ticket\n` +
-        `• \`/ticket human\` — Escalate your active ticket to human staff\n` +
-        `• \`/ticket close\` — Close your active ticket\n\n` +
-        `Ask server staff for any official website or documentation links.`
+      `Welcome to the **KNIFE.BABY** server! Here is what members can use:\n\n` +
+        `**Essential Slash Commands:**\n` +
+        `• \`/products\` — Browse KNIFE.BABY plans, prices & editions (ZEN, PRIME, FURY, EVO)\n` +
+        `• \`/ask <question>\` — Ask anything about KNIFE.BABY, features, 1PC/2PC hardware, or HWID\n` +
+        `• \`/privacy\` — Manage your privacy, memory & data controls\n` +
+        `• \`/voice privacy | opt-in | opt-out\` — Manage voice assistant consent\n\n` +
+        `**Chatting in Channels:**\n` +
+        `• Mention me (\`@Bot\`), reply to me, use \`!ask <question>\`, or simply ask about **price**, **products**, **plans**, **hardware**, or **support** and I will respond.\n\n` +
+        `**Need Account, HWID, or Billing Help?**\n` +
+        `• Use the **Support Panel** button in the support channel to open a private ticket (or visit \`https://knife.baby/support\`).`
     )
     .setFooter({ text: FOOTER_TEXT })
     .setTimestamp();

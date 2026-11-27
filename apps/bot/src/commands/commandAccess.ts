@@ -1,16 +1,13 @@
-// Publish only member-facing commands. Internal handlers remain gated for cached interactions.
+// Publish only essential member-facing slash commands (hide ticket & security slash commands from regular members).
 export const PUBLIC_SLASH_COMMANDS = [
   'ask',
   'help',
-  'support',
   'products',
   'privacy',
-  'ticket',
   'voice',
 ] as const;
 const PUBLIC_SUBCOMMANDS: Record<string, readonly string[]> = {
   privacy: ['status', 'opt-in', 'opt-out', 'memory-opt-in', 'memory-opt-out', 'delete-data'],
-  ticket: ['open', 'close', 'human'],
   voice: ['privacy', 'opt-in', 'opt-out'],
 };
 

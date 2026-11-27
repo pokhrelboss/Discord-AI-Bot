@@ -10,3 +10,4 @@ export * from './schemas/poll.js';
 export * from './schemas/api.js';
 export * from './types/index.js';
 export * from './constants/index.js';
+export * from './transcripts.js';

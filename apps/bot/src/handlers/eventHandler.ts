@@ -4,6 +4,7 @@ import * as interactionCreateEvent from '../events/interactionCreate.js';
 import * as messageCreateEvent from '../events/messageCreate.js';
 import * as guildCreateEvent from '../events/guildCreate.js';
 import * as guildDeleteEvent from '../events/guildDelete.js';
+import { registerSecurityListeners } from '../events/securityListeners.js';
 
 let registeredClient: Client | null = null;
 
@@ -28,4 +29,5 @@ export async function loadEvents(client: Client) {
       client.on(evt.name, (...args: any[]) => (evt.execute as any)(...args));
     }
   }
+  registerSecurityListeners(client);
 }

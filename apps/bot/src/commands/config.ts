@@ -10,9 +10,8 @@ import { isBotOwner } from '@discord-ai/shared';
 import {
   COLORS,
   FOOTER_TEXT,
-  createSupportPanelEmbed,
-  createSupportPanelButtons,
 } from '@discord-ai/discord';
+import { getTicketSystemConfig, publishSupportPanelToChannel } from '../services/ticketService.js';
 
 export const data = new SlashCommandBuilder()
   .setName('config')
@@ -31,6 +30,9 @@ export const data = new SlashCommandBuilder()
           .setDescription('Target channel for support panel')
           .addChannelTypes(ChannelType.GuildText)
           .setRequired(true)
+      )
+      .addStringOption((opt) =>
+        opt.setName('panel_id').setDescription('Optional panel ID from Dashboard')
       )
   );
 
@@ -92,6 +94,12 @@ export async function execute(interaction: ChatInputCommandInteraction) {
           value: guild?.staffRoleIds?.length
             ? guild.staffRoleIds.map((r: string) => `<@&${r}>`).join(', ')
             : 'None mapped',
+        },
+        {
+          name: 'Flantic Security Shield',
+          value: guild?.securityConfig?.enabled
+            ? `${guild.securityConfig.panicMode ? '🚨 PANIC LOCKDOWN' : '🛡️ Active'} (${guild.securityConfig.punishment}, threshold ${guild.securityConfig.actionThreshold})`
+            : '⚪ Paused',
         }
       )
       .setFooter({ text: FOOTER_TEXT })
@@ -102,17 +110,22 @@ export async function execute(interaction: ChatInputCommandInteraction) {
 
   if (subcommand === 'publish-panel') {
     const channel = interaction.options.getChannel('channel', true);
-    if (!('send' in channel)) {
+    const panelId = interaction.options.getString('panel_id')?.trim() || undefined;
+    if (!('send' in channel) || !interaction.guild) {
       return interaction.reply({ content: 'Cannot post in this channel type.', ephemeral: true });
     }
 
-    const embed = createSupportPanelEmbed(interaction.guild?.name);
-    const buttons = createSupportPanelButtons();
-
-    await (channel as any).send({
-      embeds: [embed],
-      components: [buttons],
-    });
+    const res = await publishSupportPanelToChannel(
+      interaction.guild,
+      channel as any,
+      panelId || getTicketSystemConfig().panels?.[0]?.id
+    );
+    if (!res.ok) {
+      return interaction.reply({
+        content: `❌ ${res.error || 'Failed to publish support panel.'}`,
+        ephemeral: true,
+      });
+    }
 
     return interaction.reply({
       content: `✅ Support panel successfully published to <#${channel.id}>!`,

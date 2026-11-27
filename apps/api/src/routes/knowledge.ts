@@ -5,6 +5,7 @@ import {
   localStore,
   withDbFallback,
   migrateKnowledgeToV2,
+  applyKnifeBabyPresetToStore,
 } from '@discord-ai/db';
 import { PERMISSIONS } from '@discord-ai/security';
 import { debugRetrieveKnowledge, aiOrchestrator, invalidateKnowledgeCache } from '@discord-ai/ai';
@@ -283,6 +284,30 @@ const knowledgeRoute: FastifyPluginAsync = async (fastify) => {
     });
     await notifyBotReload('all');
     return reply.send({ success: true, totalDocuments: total });
+  });
+
+  // POST /api/v1/knowledge/seed-knife-baby - Load full KNIFE.BABY knowledge base, products & prompts
+  fastify.post('/seed-knife-baby', async (request, reply) => {
+    const actor = await requirePermission(request, reply, PERMISSIONS.KNOWLEDGE_PUBLISH);
+    if (!actor) return;
+
+    const body = (request.body || {}) as { guildId?: string };
+    let seeded = { docsCount: 0, productsCount: 0, guildId: body.guildId || '' };
+    localStore.updateData((store) => {
+      seeded = applyKnifeBabyPresetToStore(store, body.guildId);
+    });
+    invalidateKnowledgeCache(seeded.guildId);
+
+    recordAuditMutation({
+      guildId: seeded.guildId,
+      actor,
+      action: 'KNOWLEDGE_PUBLISH',
+      resourceType: 'KnifeBabyPresetSeed',
+      after: seeded,
+      ip: request.ip,
+    });
+    await notifyBotReload('all', seeded.guildId);
+    return reply.send({ success: true, ...seeded });
   });
 
   // GET /api/v1/knowledge/:id - Detail with revision history

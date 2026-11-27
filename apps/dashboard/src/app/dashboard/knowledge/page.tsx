@@ -20,6 +20,7 @@ import {
   publishKnowledgeDoc,
   rollbackKnowledgeRevision,
   reseedKnowledgeV2,
+  seedKnifeBabyKnowledge,
   debugKnowledgeQuery,
   syncServerKnowledge,
   fetchGuildConfig,
@@ -235,6 +236,20 @@ export default function KnowledgePage() {
     await loadDocs();
   }
 
+  async function handleSeedKnifeBaby() {
+    setSyncingServer(true);
+    setServerSyncMsg(null);
+    try {
+      const res = await seedKnifeBabyKnowledge();
+      setServerSyncMsg(
+        `Loaded ${res.docsCount || 12} KNIFE.BABY KB articles, ${res.productsCount || 4} catalog editions, and system prompts.`
+      );
+      await loadDocs();
+    } finally {
+      setSyncingServer(false);
+    }
+  }
+
   async function handleDebugQuery() {
     if (!debugQuery.trim()) return;
     setDebugging(true);
@@ -275,7 +290,15 @@ export default function KnowledgePage() {
             article.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleSeedKnifeBaby}
+            disabled={syncingServer}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600/20 border border-emerald-500/40 hover:bg-emerald-600/30 text-xs font-semibold text-emerald-300"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Load KNIFE.BABY KB &amp; Prompts</span>
+          </button>
           <button
             onClick={handleReseedV2}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-xs font-medium text-zinc-300"

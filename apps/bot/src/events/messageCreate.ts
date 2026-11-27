@@ -8,8 +8,12 @@ import {
   recordTraceTelemetry,
 } from '@discord-ai/ai';
 import { publicChatLimiter } from '@discord-ai/security';
-import { createModActionEmbed } from '@discord-ai/discord';
-import { resolveChannelMode, shouldRespondToMessage } from '../routing/channelPolicy.js';
+import { createModActionEmbed, isTicketStaffMember } from '@discord-ai/discord';
+import {
+  isRelevantBotOrPricingMessage,
+  resolveChannelMode,
+  shouldRespondToMessage,
+} from '../routing/channelPolicy.js';
 import { DiscordMessageStreamer } from '../routing/discordMessageStreamer.js';
 import { isBotOwner } from '@discord-ai/shared';
 import { handleOwnerCommand } from '../services/ownerActions.js';
@@ -18,6 +22,16 @@ import {
   PRIVATE_BOT_INFORMATION_REPLY,
 } from '../commands/commandAccess.js';
 import { applyViolationPolicy, DIRECT_ABUSE_PATTERN } from '../services/moderationPolicy.js';
+import {
+  evaluateMessageSecurity,
+  evaluateWebhookMessageSecurity,
+  handleSecurityPrefixCommand,
+} from '../services/securityService.js';
+import {
+  handleTicketPrefixCommand,
+  recordIncomingTicketMessage,
+  recordTicketAssistantOrStaffMessage,
+} from '../services/ticketService.js';
 
 export const name = Events.MessageCreate;
 
@@ -52,7 +66,11 @@ export async function execute(message: Message) {
   const eventReceivedMs = performance.now();
 
   // 0. Fast hygiene gates (ignore own/bot/webhook/system/duplicate messages)
-  if (message.author.bot || message.webhookId || message.system) return;
+  if (message.webhookId) {
+    await evaluateWebhookMessageSecurity(message).catch(() => {});
+    return;
+  }
+  if (message.author.bot || message.system) return;
   if (message.client?.user && message.author.id === message.client.user.id) return;
   if (
     message.type !== undefined &&
@@ -80,6 +98,8 @@ async function executeInternal(message: Message, guildId: string, eventReceivedM
 
   // Administrative requests are parsed deterministically; model output never executes actions.
   if (await handleOwnerCommand(message)) return;
+  if (await handleSecurityPrefixCommand(message)) return;
+  if (await evaluateMessageSecurity(message)) return;
 
   // 1. Deterministic Hard Moderation Rules FIRST (< 1ms, completely independent of AI latency!)
   if (!guildConfig?.moderationKillSwitch && !isBotOwner(message.author.id)) {
@@ -198,14 +218,26 @@ async function executeInternal(message: Message, guildId: string, eventReceivedM
     }
   }
 
-  // Respect global AI kill switch
-  if (guildConfig?.aiKillSwitch) return;
-
-  // 2. Ticket Lookup (instant via circuit-breaker protected DB / localStore)
+  // 2. Ticket Lookup & Transcript Recording (before AI kill switch so activity/history still tracks)
   const ticket = await withDbFallback<any>(
     () => prisma.ticket.findFirst({ where: { channelId: message.channelId } }),
     () => (store.tickets || []).find((t: any) => t.channelId === message.channelId) || null
   );
+
+  const isStaffInTicket = Boolean(
+    ticket &&
+      isTicketStaffMember(message.member, message.author.id, guildConfig?.staffRoleIds || [])
+  );
+  if (ticket) {
+    if (await handleTicketPrefixCommand(message, ticket, isStaffInTicket)) {
+      return;
+    }
+    recordIncomingTicketMessage(message, isStaffInTicket);
+    if (guildConfig?.ticketConfig?.aiEnabledInTickets === false) return;
+  }
+
+  // Respect global AI kill switch
+  if (guildConfig?.aiKillSwitch) return;
 
   // 3. Load Channel Configuration (< 0.1ms)
   const channelConfig = await withDbFallback<any>(
@@ -234,6 +266,11 @@ async function executeInternal(message: Message, guildId: string, eventReceivedM
     message.reference?.messageId &&
     message.channel?.messages?.cache?.get(message.reference.messageId)?.author?.id === botUser?.id
   );
+
+  // In tickets, don't interrupt staff talking to members unless staff explicitly mentions/replies to the bot
+  if (ticket && isStaffInTicket && message.author.id !== ticket.ownerId && !isMentioned && !isReplyToBot) {
+    return;
+  }
 
   const userConsent = (store.userConsents || []).find(
     (u) => u.guildId === guildId && u.userId === message.author.id
@@ -274,18 +311,17 @@ async function executeInternal(message: Message, guildId: string, eventReceivedM
   const allowNameTriggers = guildConfig?.respondToNameTriggers !== false;
   const isDirectToBotName =
     startsWithAskPrefix ||
-    (allowNameTriggers && /\b(bot\s*ai|hey\s+bot|yo\s+bot)\b/i.test(cleanedText));
+    (allowNameTriggers && /\b(bot\s*ai|hey\s+bot|yo\s+bot|knife\s*bot)\b/i.test(cleanedText));
   const engagementKey = `${message.channelId}:${message.author.id}`;
   const lastEngaged = recentEngagements.get(engagementKey) || 0;
   const hasActiveThreadWithUser = Date.now() - lastEngaged < 90_000;
 
-  const isPricingOrBotQuestion =
-    /\b(price|prices|pricing|cost|costs|how\s*much|plans?|trial|sample-basic|sample-team|sample-plus|sample-pro|firmware|passthrough|arduino|leonardo|host\s*shield|owner|bot|rules?|staff|channels?|roles?|announcements?)\b/i.test(
-      cleanedText
-    );
+  const isPricingOrBotQuestion = isRelevantBotOrPricingMessage(cleanedText);
   const isGeneralQuestion =
     /\?/.test(cleanedText) &&
-    /^(what|how|why|who|where|when|can|does|is|are|do|explain|help)\b/i.test(cleanedText);
+    /^(?:what\s+(?:are|is|do)\s+(?:you|we)|who\s+(?:are|is)\s+(?:you|we)|how\s+(?:do|can)\s+i\s+(?:buy|pay|setup|install|use|download|open|reset|get)|where\s+(?:do|can)\s+i\s+(?:buy|download|get\s+help))\b/i.test(
+      cleanedText
+    );
 
   const effectiveMode = resolveChannelMode(
     channelConfig?.mode,
@@ -451,7 +487,8 @@ async function executeInternal(message: Message, guildId: string, eventReceivedM
         if (
           latestTicket &&
           latestTicket.status !== TicketStatus.AI_ACTIVE &&
-          latestTicket.status !== TicketStatus.NEW
+          latestTicket.status !== TicketStatus.NEW &&
+          latestTicket.status !== TicketStatus.REOPENED
         ) {
           return;
         }
@@ -504,10 +541,22 @@ async function executeInternal(message: Message, guildId: string, eventReceivedM
       }
 
       recentEngagements.set(engagementKey, Date.now());
+      const finalReplyText =
+        streamResult.text || 'I hit a snag generating that response — please try again.';
       await streamer.finalize(
-        streamResult.text || 'I hit a snag generating that response — please try again.',
+        finalReplyText,
         'send' in message.channel ? (message.channel as any) : undefined
       );
+      if (ticket) {
+        recordTicketAssistantOrStaffMessage({
+          ticketId: ticket.id,
+          authorId: message.client?.user?.id || 'bot_ai',
+          authorName: message.client?.user?.username || 'Assistant',
+          isBot: true,
+          isStaff: false,
+          content: finalReplyText,
+        });
+      }
     } catch (err: any) {
       if (!controller.signal.aborted && err?.name !== 'AbortError') {
         console.error('[messageCreate] Pipeline error:', err?.message || err);

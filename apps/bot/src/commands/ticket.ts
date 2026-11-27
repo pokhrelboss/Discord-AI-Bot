@@ -1,29 +1,28 @@
 import {
   SlashCommandBuilder,
   ChatInputCommandInteraction,
-  ChannelType,
   GuildMember,
+  PermissionsBitField,
 } from 'discord.js';
-import {
-  prisma,
-  localStore,
-  withDbFallback,
-  TicketStatus,
-  TicketCategory,
-  TicketPriority,
-} from '@discord-ai/db';
-import { memoryService } from '@discord-ai/ai';
+import { localStore, TicketCategory } from '@discord-ai/db';
 import { isBotOwner } from '@discord-ai/shared';
+import { createTicketCreationModal, isTicketStaffMember } from '@discord-ai/discord';
 import {
-  createTicketWelcomeEmbed,
-  createTicketControlButtons,
-  buildTicketChannelOverwrites,
-  createStaffHandoverEmbed,
-} from '@discord-ai/discord';
+  addStaffNoteAction,
+  claimTicketAction,
+  closeTicketAction,
+  createTicketForUser,
+  escalateTicketAction,
+  findTicketByChannelId,
+  getTicketSystemConfig,
+  isUserBlacklistedFromTickets,
+  resolveTicketAction,
+} from '../services/ticketService.js';
 
 export const data = new SlashCommandBuilder()
   .setName('ticket')
-  .setDescription('Manage support tickets')
+  .setDescription('[Staff / Owner] Manage support tickets')
+  .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageMessages)
   .addSubcommand((sub) =>
     sub
       .setName('open')
@@ -41,8 +40,24 @@ export const data = new SlashCommandBuilder()
             { name: 'Report or Appeal', value: 'REPORT_APPEAL' }
           )
       )
+      .addStringOption((opt) =>
+        opt.setName('subject').setDescription('Brief summary of your request').setMaxLength(100)
+      )
+      .addStringOption((opt) =>
+        opt
+          .setName('description')
+          .setDescription('Detailed explanation of your issue')
+          .setMaxLength(1000)
+      )
   )
-  .addSubcommand((sub) => sub.setName('close').setDescription('Close the current ticket'))
+  .addSubcommand((sub) =>
+    sub
+      .setName('close')
+      .setDescription('Close the current ticket')
+      .addStringOption((opt) =>
+        opt.setName('reason').setDescription('Optional close reason').setMaxLength(500)
+      )
+  )
   .addSubcommand((sub) => sub.setName('human').setDescription('Request a human team member'))
   .addSubcommand((sub) => sub.setName('claim').setDescription('[Staff] Claim this ticket'))
   .addSubcommand((sub) =>
@@ -68,146 +83,54 @@ export async function execute(interaction: ChatInputCommandInteraction) {
 
   const subcommand = interaction.options.getSubcommand();
   const userId = interaction.user.id;
+  const guildConfig = localStore.getData().guildConfig;
+  const staffRoleIds = guildConfig.staffRoleIds || [];
+  const member = interaction.member as GuildMember | null;
 
   // 1. /ticket open
   if (subcommand === 'open') {
     const categoryChoice =
       (interaction.options.getString('category') as TicketCategory | null) || 'GENERAL_QUESTION';
+    const subject = interaction.options.getString('subject')?.trim();
+    const description = interaction.options.getString('description')?.trim();
+    const ticketCfg = getTicketSystemConfig();
+    const bl = isUserBlacklistedFromTickets(userId, member);
+    if (bl.blacklisted) {
+      return interaction
+        .reply({ content: `⛔ ${bl.reason || 'You cannot open tickets.'}`, ephemeral: true })
+        .catch(() => {});
+    }
+
+    if (!subject && !description && ticketCfg.requireIntakeModal && typeof interaction.showModal === 'function') {
+      const catCfg = ticketCfg.categories.find((c) => c.id === categoryChoice);
+      await interaction.showModal(
+        createTicketCreationModal(categoryChoice, catCfg?.label, catCfg?.formFields)
+      );
+      return;
+    }
+
     await interaction.deferReply({ ephemeral: true }).catch(() => {});
 
-    const existing = await withDbFallback<any>(
-      () =>
-        prisma.ticket.findFirst({
-          where: {
-            guildId,
-            ownerId: userId,
-            status: {
-              in: [
-                TicketStatus.NEW,
-                TicketStatus.AI_ACTIVE,
-                TicketStatus.WAITING_CUSTOMER,
-                TicketStatus.ESCALATION_REQUESTED,
-                TicketStatus.STAFF_CLAIMED,
-              ],
-            },
-          },
-        }),
-      () =>
-        (localStore.getData().tickets || []).find(
-          (t: any) =>
-            t.guildId === guildId &&
-            t.ownerId === userId &&
-            [
-              'NEW',
-              'AI_ACTIVE',
-              'WAITING_CUSTOMER',
-              'ESCALATION_REQUESTED',
-              'STAFF_CLAIMED',
-            ].includes(t.status)
-        ) || null
-    );
-
-    if (existing && existing.channelId) {
-      return interaction
-        .editReply({
-          content: `❌ You already have an open ticket in this server: <#${existing.channelId}>.`,
-        })
-        .catch(() => {});
-    }
-
-    const count = await withDbFallback<number>(
-      () => prisma.ticket.count({ where: { guildId } }),
-      () => (localStore.getData().tickets || []).length
-    );
-    const ticketNumber = count + 1;
-
-    const guildConfig = await withDbFallback<any>(
-      () => prisma.guildConfig.findUnique({ where: { guildId } }),
-      () => localStore.getData().guildConfig
-    );
-
-    const staffRoleIds = guildConfig?.staffRoleIds || [];
-    const parentCategory = guildConfig?.supportCategoryId || undefined;
-
-    const botUser = interaction.client.user;
-    const overwrites = buildTicketChannelOverwrites(guildId, userId, botUser.id, staffRoleIds);
-
-    let ticketChannel;
-    try {
-      ticketChannel = await guild.channels.create({
-        name: `ticket-${ticketNumber}`,
-        type: ChannelType.GuildText,
-        parent: parentCategory || null,
-        permissionOverwrites: overwrites,
-        topic: `Discord AI Bot Support Ticket #${ticketNumber} | Owner: ${interaction.user.tag} (${userId})`,
-      });
-    } catch (err: any) {
-      return interaction
-        .editReply({
-          content: `❌ Failed to create ticket channel: ${err?.message || 'Missing permissions'}`,
-        })
-        .catch(() => {});
-    }
-
-    const ticketRecord = {
-      id: `ticket_${Date.now()}_${ticketNumber}`,
-      guildId,
-      ticketNumber,
-      ownerId: userId,
-      ownerUsername: interaction.user.tag,
-      channelId: ticketChannel.id,
+    const created = await createTicketForUser({
+      client: interaction.client,
+      guild,
+      user: interaction.user,
+      member,
       category: categoryChoice,
-      status: TicketStatus.AI_ACTIVE,
-      priority: TicketPriority.NORMAL,
-      notes: [] as any[],
-      events: [
-        {
-          id: `ev_${Date.now()}`,
-          eventType: 'TICKET_CREATED',
-          createdAt: new Date().toISOString(),
-        },
-      ],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    localStore.updateData((data) => {
-      if (!data.tickets) data.tickets = [];
-      data.tickets.push(ticketRecord);
+      sourceChannel: interaction.channel as any,
+      subject,
+      description,
     });
 
-    void withDbFallback(
-      () =>
-        prisma.ticket.create({
-          data: {
-            id: ticketRecord.id,
-            guildId,
-            ticketNumber,
-            ownerId: userId,
-            ownerUsername: interaction.user.tag,
-            channelId: ticketChannel.id,
-            category: categoryChoice,
-            status: TicketStatus.AI_ACTIVE,
-            priority: TicketPriority.NORMAL,
-          },
-        }),
-      () => undefined
-    );
-
-    const welcomeEmbed = createTicketWelcomeEmbed(ticketNumber, categoryChoice, userId);
-    const buttons = createTicketControlButtons(ticketRecord.status);
-
-    await ticketChannel
-      .send({
-        content: `<@${userId}> Welcome to your private support channel.`,
-        embeds: [welcomeEmbed],
-        components: [buttons],
-      })
-      .catch(() => {});
+    if (!created.ok || !created.channel) {
+      return interaction
+        .editReply({ content: `❌ ${created.error || 'Could not create ticket.'}` })
+        .catch(() => {});
+    }
 
     return interaction
       .editReply({
-        content: `✅ Your ticket has been created: <#${ticketChannel.id}>`,
+        content: `✅ Your ticket has been created: <#${created.channel.id}>`,
       })
       .catch(() => {});
   }
@@ -215,10 +138,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
   // 2. /ticket close
   if (subcommand === 'close') {
     const channelId = interaction.channelId;
-    const ticket = await withDbFallback<any>(
-      () => prisma.ticket.findFirst({ where: { channelId } }),
-      () => (localStore.getData().tickets || []).find((t: any) => t.channelId === channelId) || null
-    );
+    const ticket = await findTicketByChannelId(channelId);
 
     if (!ticket) {
       return interaction
@@ -228,57 +148,44 @@ export async function execute(interaction: ChatInputCommandInteraction) {
         })
         .catch(() => {});
     }
-    if (ticket.ownerId !== userId && !isBotOwner(userId))
+
+    const isStaff = isTicketStaffMember(member, userId, staffRoleIds);
+    if (ticket.ownerId !== userId && !isStaff) {
       return interaction.reply({
-        content: 'You can only close your own ticket. Owner can manage staff actions.',
+        content: 'You can only close your own ticket unless you are server staff.',
         ephemeral: true,
       });
+    }
 
-    localStore.updateData((data) => {
-      const t = (data.tickets || []).find(
-        (x: any) => x.id === ticket.id || x.channelId === channelId
-      );
-      if (t) {
-        t.status = 'CLOSED';
-        t.closedAt = new Date().toISOString();
-      }
+    if (ticket.status === 'CLOSED') {
+      return interaction
+        .reply({ content: 'This ticket is already closed.', ephemeral: true })
+        .catch(() => {});
+    }
+
+    const reason = interaction.options.getString('reason')?.trim();
+    await interaction.deferReply().catch(() => {});
+
+    const closed = await closeTicketAction({
+      client: interaction.client,
+      guild,
+      ticket,
+      actorId: userId,
+      actorUsername: interaction.user.tag || interaction.user.username,
+      reason,
     });
 
-    void withDbFallback(
-      () =>
-        prisma.ticket.update({
-          where: { id: ticket.id },
-          data: { status: TicketStatus.CLOSED, closedAt: new Date() },
-        }),
-      () => undefined
-    );
-
-    void memoryService.saveTicketResolutionFromRecord(ticket, 'CLOSED');
-
-    await interaction
-      .reply({
-        content: '🔒 Ticket marked as closed. This channel will be removed shortly.',
+    return interaction
+      .editReply({
+        content: `🔒 Ticket #${String(ticket.ticketNumber).padStart(4, '0')} closed (${closed.messageCount} messages archived). Use the buttons below to reopen or delete the channel.`,
       })
       .catch(() => {});
-
-    setTimeout(async () => {
-      try {
-        await interaction.channel?.delete('Ticket closed');
-      } catch {
-        // channel already deleted
-      }
-    }, 5000);
-
-    return;
   }
 
   // 3. /ticket human
   if (subcommand === 'human') {
     const channelId = interaction.channelId;
-    const ticket = await withDbFallback<any>(
-      () => prisma.ticket.findFirst({ where: { channelId } }),
-      () => (localStore.getData().tickets || []).find((t: any) => t.channelId === channelId) || null
-    );
+    const ticket = await findTicketByChannelId(channelId);
 
     if (!ticket) {
       return interaction
@@ -289,55 +196,23 @@ export async function execute(interaction: ChatInputCommandInteraction) {
         .catch(() => {});
     }
 
-    localStore.updateData((data) => {
-      const t = (data.tickets || []).find(
-        (x: any) => x.id === ticket.id || x.channelId === channelId
-      );
-      if (t) {
-        t.status = 'ESCALATION_REQUESTED';
-        t.lastActivityAt = new Date().toISOString();
-      }
+    await interaction.deferReply().catch(() => {});
+    await escalateTicketAction({
+      guild,
+      ticket,
+      actorId: userId,
+      reason: 'Customer explicitly requested human staff takeover via /ticket human.',
     });
 
-    void withDbFallback(
-      () =>
-        prisma.ticket.update({
-          where: { id: ticket.id },
-          data: { status: TicketStatus.ESCALATION_REQUESTED, lastActivityAt: new Date() },
-        }),
-      () => undefined
-    );
-
-    const handoverEmbed = createStaffHandoverEmbed(
-      ticket.ticketNumber,
-      ticket.ownerUsername || 'Customer',
-      'Customer explicitly requested human staff takeover.'
-    );
-
-    await interaction
-      .reply({
+    return interaction
+      .editReply({
         content:
           '🙋 Human support requested! Staff have been notified and automated AI replies are now paused.',
       })
       .catch(() => {});
-
-    if (interaction.channel && 'send' in interaction.channel) {
-      await (interaction.channel as any).send({ embeds: [handoverEmbed] }).catch(() => {});
-    }
-    return;
   }
 
-  // 4. Staff commands: claim, resolve, note
-  const member = interaction.member as GuildMember;
-  const guildConfig = await withDbFallback<any>(
-    () => prisma.guildConfig.findUnique({ where: { guildId } }),
-    () => localStore.getData().guildConfig
-  );
-  const staffRoleIds = guildConfig?.staffRoleIds || [];
-  const isUserStaff =
-    staffRoleIds.some((r: string) => member?.roles?.cache?.has(r)) ||
-    member?.permissions?.has('ManageChannels');
-
+  // 4. Staff commands: claim, resolve, note (owner-gated at slash dispatch)
   if (!isBotOwner(userId)) {
     return interaction
       .reply({
@@ -348,10 +223,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
   }
 
   const channelId = interaction.channelId;
-  const ticket = await withDbFallback<any>(
-    () => prisma.ticket.findFirst({ where: { channelId } }),
-    () => (localStore.getData().tickets || []).find((t: any) => t.channelId === channelId) || null
-  );
+  const ticket = await findTicketByChannelId(channelId);
 
   if (!ticket) {
     return interaction
@@ -360,32 +232,12 @@ export async function execute(interaction: ChatInputCommandInteraction) {
   }
 
   if (subcommand === 'claim') {
-    localStore.updateData((data) => {
-      const t = (data.tickets || []).find(
-        (x: any) => x.id === ticket.id || x.channelId === channelId
-      );
-      if (t) {
-        t.status = 'STAFF_CLAIMED';
-        t.assignments = [{ staffId: userId, staffUsername: interaction.user.tag, isActive: true }];
-      }
+    await claimTicketAction({
+      guild,
+      ticket,
+      staffId: userId,
+      staffUsername: interaction.user.tag || interaction.user.username,
     });
-
-    void withDbFallback(
-      async () => {
-        await prisma.ticket.update({
-          where: { id: ticket.id },
-          data: { status: TicketStatus.STAFF_CLAIMED },
-        });
-        await prisma.ticketAssignment.create({
-          data: {
-            ticketId: ticket.id,
-            staffId: userId,
-            staffUsername: interaction.user.tag,
-          },
-        });
-      },
-      () => undefined
-    );
 
     return interaction
       .reply({
@@ -395,26 +247,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
   }
 
   if (subcommand === 'resolve') {
-    localStore.updateData((data) => {
-      const t = (data.tickets || []).find(
-        (x: any) => x.id === ticket.id || x.channelId === channelId
-      );
-      if (t) {
-        t.status = 'RESOLVED';
-        t.resolvedAt = new Date().toISOString();
-      }
-    });
-
-    void withDbFallback(
-      () =>
-        prisma.ticket.update({
-          where: { id: ticket.id },
-          data: { status: TicketStatus.RESOLVED, resolvedAt: new Date() },
-        }),
-      () => undefined
-    );
-
-    void memoryService.saveTicketResolutionFromRecord(ticket, 'RESOLVED');
+    await resolveTicketAction({ guild, ticket, actorId: userId });
 
     return interaction
       .reply({
@@ -425,34 +258,12 @@ export async function execute(interaction: ChatInputCommandInteraction) {
 
   if (subcommand === 'note') {
     const content = interaction.options.getString('content', true);
-    localStore.updateData((data) => {
-      const t = (data.tickets || []).find(
-        (x: any) => x.id === ticket.id || x.channelId === channelId
-      );
-      if (t) {
-        if (!t.notes) t.notes = [];
-        t.notes.unshift({
-          id: `note_${Date.now()}`,
-          authorId: userId,
-          authorName: interaction.user.tag,
-          content,
-          createdAt: new Date().toISOString(),
-        });
-      }
+    addStaffNoteAction({
+      ticket,
+      authorId: userId,
+      authorName: interaction.user.tag || interaction.user.username,
+      content,
     });
-
-    void withDbFallback(
-      () =>
-        prisma.ticketInternalNote.create({
-          data: {
-            ticketId: ticket.id,
-            authorId: userId,
-            authorName: interaction.user.tag,
-            content,
-          },
-        }),
-      () => undefined
-    );
 
     return interaction
       .reply({

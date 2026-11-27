@@ -281,6 +281,341 @@ export interface IntegrationRuntimeConfig {
   syncStatus?: string | null;
 }
 
+export interface TicketFormFieldConfig {
+  id: string;
+  label: string;
+  placeholder?: string | undefined;
+  style: 'short' | 'paragraph';
+  required: boolean;
+  maxLength?: number | undefined;
+}
+
+export interface TicketCategoryConfig {
+  id: string;
+  label: string;
+  description: string;
+  emoji: string;
+  enabled: boolean;
+  pingRoleIds?: string[];
+  welcomeMessage?: string | null;
+  defaultPriority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  formFields?: TicketFormFieldConfig[];
+}
+
+export interface TicketPanelConfig {
+  id: string;
+  name: string;
+  title: string;
+  description: string;
+  color: number;
+  buttonLabel?: string | undefined;
+  buttonEmoji?: string | undefined;
+  displayStyle: 'dropdown_and_button' | 'buttons_only' | 'dropdown_only';
+  websiteUrl?: string | null | undefined;
+  websiteButtonLabel?: string | null | undefined;
+  supportCategoryId?: string | null | undefined;
+  closedCategoryId?: string | null | undefined;
+  categoryIds: string[];
+  publishedLocations?: Array<{ channelId: string; messageId: string; publishedAt: string }>;
+}
+
+export interface TicketSystemConfig {
+  panelTitle: string;
+  panelDescription: string;
+  panelColor: number;
+  websiteUrl?: string | null;
+  websiteButtonLabel?: string | null;
+  ticketMode: 'channel' | 'thread';
+  threadParentChannelId?: string | null;
+  closedCategoryId?: string | null;
+  namingFormat: string;
+  closedPrefix: string;
+  requireIntakeModal: boolean;
+  aiAutoRespondOnOpen: boolean;
+  aiEnabledInTickets: boolean;
+  pingStaffOnCreate: boolean;
+  pingStaffOnEscalate: boolean;
+  claimRestrictsOtherStaff: boolean;
+  confirmClose: boolean;
+  deleteOnCloseSeconds: number | null;
+  dmTranscriptOnClose: boolean;
+  requestFeedbackOnClose: boolean;
+  autoCloseInactiveHours: number;
+  blacklistedUserIds: string[];
+  blacklistedRoleIds: string[];
+  categories: TicketCategoryConfig[];
+  panels: TicketPanelConfig[];
+}
+
+export interface TicketTranscriptMessage {
+  id: string;
+  authorId: string;
+  authorName: string;
+  isBot?: boolean;
+  isStaff?: boolean;
+  content: string;
+  attachments?: string[];
+  createdAt: string;
+}
+
+export function createDefaultTicketConfig(): TicketSystemConfig {
+  const defaultCategories: TicketCategoryConfig[] = [
+    {
+      id: 'TECHNICAL_SUPPORT',
+      label: 'Technical Support',
+      description: 'Assistance with troubleshooting or errors',
+      emoji: '🛠️',
+      enabled: true,
+      pingRoleIds: [],
+      welcomeMessage: null,
+      defaultPriority: 'NORMAL',
+      formFields: [],
+    },
+    {
+      id: 'ACCOUNT_LICENSE',
+      label: 'Account & License',
+      description: 'Account access, keys, or verification help',
+      emoji: '🔑',
+      enabled: true,
+      pingRoleIds: [],
+      welcomeMessage: null,
+      defaultPriority: 'NORMAL',
+      formFields: [],
+    },
+    {
+      id: 'ORDERS_BILLING',
+      label: 'Orders & Billing',
+      description: 'Payment status, invoices, and billing inquiries',
+      emoji: '💳',
+      enabled: true,
+      pingRoleIds: [],
+      welcomeMessage: null,
+      defaultPriority: 'HIGH',
+      formFields: [],
+    },
+    {
+      id: 'SALES_INQUIRY',
+      label: 'Sales Inquiry',
+      description: 'Product questions and plan guidance',
+      emoji: '🛍️',
+      enabled: true,
+      pingRoleIds: [],
+      welcomeMessage: null,
+      defaultPriority: 'NORMAL',
+      formFields: [],
+    },
+    {
+      id: 'GENERAL_QUESTION',
+      label: 'General Question',
+      description: 'Community questions and general help',
+      emoji: '❓',
+      enabled: true,
+      pingRoleIds: [],
+      welcomeMessage: null,
+      defaultPriority: 'LOW',
+      formFields: [],
+    },
+    {
+      id: 'REPORT_APPEAL',
+      label: 'Report or Appeal',
+      description: 'Report an issue or appeal a moderation action',
+      emoji: '⚖️',
+      enabled: true,
+      pingRoleIds: [],
+      welcomeMessage: null,
+      defaultPriority: 'HIGH',
+      formFields: [],
+    },
+  ];
+
+  return {
+    panelTitle: 'Support Center',
+    panelDescription:
+      'Need help? Choose a category below or click **Open Support Ticket** to create a private channel with our team and AI support assistant.',
+    panelColor: 0x6366f1,
+    websiteUrl: null,
+    websiteButtonLabel: 'Visit Website',
+    ticketMode: 'channel',
+    threadParentChannelId: null,
+    closedCategoryId: null,
+    namingFormat: 'ticket-{num}',
+    closedPrefix: 'closed-',
+    requireIntakeModal: true,
+    aiAutoRespondOnOpen: true,
+    aiEnabledInTickets: true,
+    pingStaffOnCreate: false,
+    pingStaffOnEscalate: true,
+    claimRestrictsOtherStaff: false,
+    confirmClose: true,
+    deleteOnCloseSeconds: null,
+    dmTranscriptOnClose: true,
+    requestFeedbackOnClose: true,
+    autoCloseInactiveHours: 0,
+    blacklistedUserIds: [],
+    blacklistedRoleIds: [],
+    categories: defaultCategories,
+    panels: [
+      {
+        id: 'default',
+        name: 'Main Support Panel',
+        title: 'Support Center',
+        description:
+          'Need help? Choose a category below or click **Open Support Ticket** to create a private channel with our team and AI support assistant.',
+        color: 0x6366f1,
+        buttonLabel: 'Open Support Ticket',
+        buttonEmoji: '🎫',
+        displayStyle: 'dropdown_and_button',
+        websiteUrl: null,
+        websiteButtonLabel: 'Visit Website',
+        supportCategoryId: null,
+        closedCategoryId: null,
+        categoryIds: [],
+        publishedLocations: [],
+      },
+    ],
+  };
+}
+
+export interface SecurityModulesConfig {
+  antiBan: boolean;
+  antiKick: boolean;
+  antiChannelCreate: boolean;
+  antiChannelDelete: boolean;
+  antiChannelUpdate: boolean;
+  antiRoleCreate: boolean;
+  antiRoleDelete: boolean;
+  antiRoleUpdate: boolean;
+  antiBotAdd: boolean;
+  antiWebhook: boolean;
+  antiGuildUpdate: boolean;
+  antiEmojiSticker: boolean;
+  antiPrune: boolean;
+  antiMentionEveryone: boolean;
+  antiRaidJoinGate: boolean;
+  antiAltAccount: boolean;
+  antiLinkInvite: boolean;
+}
+
+export type SecurityModuleKey = keyof SecurityModulesConfig;
+export type SecurityPunishment = 'quarantine' | 'ban' | 'kick' | 'strip_roles' | 'timeout';
+export type SecurityWhitelistScope =
+  | 'all'
+  | 'ban'
+  | 'kick'
+  | 'channel'
+  | 'role'
+  | 'bot'
+  | 'webhook'
+  | 'guild'
+  | 'emoji'
+  | 'prune'
+  | 'mention'
+  | 'raid';
+
+export interface SecurityWhitelistEntry {
+  targetId: string;
+  targetType: 'user' | 'role';
+  permissions: SecurityWhitelistScope[];
+  label?: string | null;
+  addedBy?: string | null;
+  addedAt: string;
+}
+
+export interface SecurityQuarantineEntry {
+  id: string;
+  guildId: string;
+  userId: string;
+  username?: string | null;
+  reason: string;
+  actorId: string;
+  savedRoleIds: string[];
+  createdAt: string;
+}
+
+export interface SecurityEventEntry {
+  id: string;
+  guildId: string;
+  eventType: string;
+  module: string;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  executorId?: string | null;
+  executorTag?: string | null;
+  targetId?: string | null;
+  targetName?: string | null;
+  actionTaken: string;
+  restored?: boolean;
+  details: string;
+  createdAt: string;
+}
+
+export interface SecurityConfig {
+  enabled: boolean;
+  panicMode: boolean;
+  punishment: SecurityPunishment;
+  actionThreshold: number;
+  windowSeconds: number;
+  autoRestore: boolean;
+  quarantineRoleId?: string | null;
+  quarantineRestoreRoles: boolean;
+  logsChannelId?: string | null;
+  extraOwnerIds: string[];
+  whitelistEntries: SecurityWhitelistEntry[];
+  raidThresholdCount: number;
+  raidWindowSeconds: number;
+  raidAction: 'quarantine' | 'kick' | 'ban' | 'lockdown';
+  minAccountAgeDays: number;
+  antiAltAction: 'quarantine' | 'kick' | 'ban';
+  maxMentionsPerMessage: number;
+  allowedInviteCodes: string[];
+  allowedLinkDomains: string[];
+  vanityCodeBackup?: string | null;
+  modules: SecurityModulesConfig;
+}
+
+export function createDefaultSecurityConfig(): SecurityConfig {
+  return {
+    enabled: true,
+    panicMode: false,
+    punishment: 'quarantine',
+    actionThreshold: 2,
+    windowSeconds: 10,
+    autoRestore: true,
+    quarantineRoleId: null,
+    quarantineRestoreRoles: true,
+    logsChannelId: null,
+    extraOwnerIds: [],
+    whitelistEntries: [],
+    raidThresholdCount: 8,
+    raidWindowSeconds: 10,
+    raidAction: 'quarantine',
+    minAccountAgeDays: 0,
+    antiAltAction: 'quarantine',
+    maxMentionsPerMessage: 5,
+    allowedInviteCodes: [],
+    allowedLinkDomains: [],
+    vanityCodeBackup: null,
+    modules: {
+      antiBan: true,
+      antiKick: true,
+      antiChannelCreate: true,
+      antiChannelDelete: true,
+      antiChannelUpdate: true,
+      antiRoleCreate: true,
+      antiRoleDelete: true,
+      antiRoleUpdate: true,
+      antiBotAdd: true,
+      antiWebhook: true,
+      antiGuildUpdate: true,
+      antiEmojiSticker: true,
+      antiPrune: true,
+      antiMentionEveryone: true,
+      antiRaidJoinGate: true,
+      antiAltAccount: false,
+      antiLinkInvite: false,
+    },
+  };
+}
+
 export interface LocalStoreData {
   kbVersion?: number;
   guildConfig: {
@@ -375,6 +710,8 @@ export interface LocalStoreData {
     streamUpdateIntervalMs?: number;
     streamInitialDelayMs?: number;
     streamMinChunkChars?: number;
+    ticketConfig?: TicketSystemConfig;
+    securityConfig?: SecurityConfig;
   };
   knowledgeDocuments: LocalKnowledgeDoc[];
   knowledgeRevisions: LocalKnowledgeRevision[];
@@ -405,6 +742,8 @@ export interface LocalStoreData {
     lastMessageId: string;
     updatedAt: string;
   }>;
+  securityEvents?: SecurityEventEntry[];
+  quarantinedUsers?: SecurityQuarantineEntry[];
   tickets: Array<any>;
   auditLogs: Array<any>;
   errorLogs: ErrorLogEntry[];
@@ -541,7 +880,7 @@ function createDefaultStore(): LocalStoreData {
               id: `ch_${defaultGeneralId}`,
               channelId: defaultGeneralId,
               channelName: '#general',
-              mode: 'REPLY_ALL',
+              mode: 'SMART_CONVERSATION',
               cooldownSeconds: 2,
               maxConcurrent: 3,
               humorLevel: 'balanced',
@@ -573,6 +912,8 @@ function createDefaultStore(): LocalStoreData {
       streamUpdateIntervalMs: 850,
       streamInitialDelayMs: 500,
       streamMinChunkChars: 48,
+      ticketConfig: createDefaultTicketConfig(),
+      securityConfig: createDefaultSecurityConfig(),
     },
     knowledgeDocuments: INITIAL_KNOWLEDGE_DOCUMENTS.map((doc) => ({
       ...doc,
@@ -607,6 +948,8 @@ function createDefaultStore(): LocalStoreData {
     },
     moderationRules: [],
     moderationEvents: [],
+    securityEvents: [],
+    quarantinedUsers: [],
     tickets: [],
     auditLogs: [],
     errorLogs: [],
@@ -711,6 +1054,50 @@ export class LocalStoreManager {
       },
     };
 
+    const defaultTicketCfg = createDefaultTicketConfig();
+    const rawTicketCfg = (rawParsed.guildConfig?.ticketConfig || {}) as Partial<TicketSystemConfig>;
+    parsed.guildConfig.ticketConfig = {
+      ...defaultTicketCfg,
+      ...rawTicketCfg,
+      blacklistedUserIds: Array.isArray(rawTicketCfg.blacklistedUserIds)
+        ? rawTicketCfg.blacklistedUserIds
+        : [],
+      blacklistedRoleIds: Array.isArray(rawTicketCfg.blacklistedRoleIds)
+        ? rawTicketCfg.blacklistedRoleIds
+        : [],
+      categories:
+        Array.isArray(rawTicketCfg.categories) && rawTicketCfg.categories.length > 0
+          ? rawTicketCfg.categories
+          : defaultTicketCfg.categories,
+      panels:
+        Array.isArray(rawTicketCfg.panels) && rawTicketCfg.panels.length > 0
+          ? rawTicketCfg.panels
+          : defaultTicketCfg.panels,
+    };
+
+    const defaultSecCfg = createDefaultSecurityConfig();
+    const rawSecCfg = (rawParsed.guildConfig?.securityConfig || {}) as Partial<SecurityConfig>;
+    parsed.guildConfig.securityConfig = {
+      ...defaultSecCfg,
+      ...rawSecCfg,
+      extraOwnerIds: Array.isArray(rawSecCfg.extraOwnerIds) ? rawSecCfg.extraOwnerIds : [],
+      whitelistEntries: Array.isArray(rawSecCfg.whitelistEntries) ? rawSecCfg.whitelistEntries : [],
+      allowedInviteCodes: Array.isArray(rawSecCfg.allowedInviteCodes)
+        ? rawSecCfg.allowedInviteCodes
+        : [],
+      allowedLinkDomains: Array.isArray(rawSecCfg.allowedLinkDomains)
+        ? rawSecCfg.allowedLinkDomains
+        : [],
+      modules: {
+        ...defaultSecCfg.modules,
+        ...(rawSecCfg.modules || {}),
+      },
+    };
+    parsed.securityEvents = Array.isArray(rawParsed.securityEvents) ? rawParsed.securityEvents : [];
+    parsed.quarantinedUsers = Array.isArray(rawParsed.quarantinedUsers)
+      ? rawParsed.quarantinedUsers
+      : [];
+
     if (
       !parsed.guildConfig.aiProviderConfig.fastModelId &&
       parsed.guildConfig.aiProviderConfig.modelId
@@ -758,7 +1145,7 @@ export class LocalStoreManager {
             id: `ch_${genId}`,
             channelId: genId,
             channelName: '#general',
-            mode: 'REPLY_ALL',
+            mode: 'SMART_CONVERSATION',
             cooldownSeconds: 2,
             maxConcurrent: 3,
             humorLevel: 'balanced',

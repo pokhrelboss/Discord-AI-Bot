@@ -239,7 +239,7 @@ export async function retrieveRelevantKnowledge(
     );
 
   for (const term of rawTerms) {
-    if (term.length >= 3 || ['1:1', 'ai', 'vc', 'pc'].includes(term)) {
+    if (term.length >= 3 || ['1:1', 'ai', 'vc', 'pc', 'xp', 'cs', 'y'].includes(term)) {
       queryTerms.add(term);
     }
     if (['price', 'prices', 'pricing', 'cost', 'costs'].includes(term)) {

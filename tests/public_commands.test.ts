@@ -32,15 +32,15 @@ function interaction(name: string, sub: string | null, userId = memberId) {
   } as any;
 }
 describe('Public slash menu and private command access', () => {
-  it('publishes only user commands and user subcommands, preserving required question and ticket options', () => {
+  it('publishes only essential user commands (hiding ticket & security slash commands) and preserves required options', () => {
     const payload = getSlashCommandsPayload();
-    expect(payload.map((command) => command.name)).toEqual([...PUBLIC_SLASH_COMMANDS]);
+    const names = payload.map((command) => command.name);
+    expect(names).toEqual([...PUBLIC_SLASH_COMMANDS]);
+    expect(names).not.toContain('ticket');
+    expect(names).not.toContain('security');
     expect(
       payload.find((command) => command.name === 'voice')?.options?.map((option) => option.name)
     ).toEqual(['privacy', 'opt-in', 'opt-out']);
-    expect(
-      payload.find((command) => command.name === 'ticket')?.options?.map((option) => option.name)
-    ).toEqual(['open', 'close', 'human']);
     expect(
       payload.find((command) => command.name === 'privacy')?.options?.map((option) => option.name)
     ).toContain('status');
@@ -48,16 +48,17 @@ describe('Public slash menu and private command access', () => {
       name: 'question',
       required: true,
     });
-    expect(
-      (payload.find((command) => command.name === 'ticket')?.options?.[0] as any).options[0].name
-    ).toBe('category');
   });
-  it('denies cached private commands before dispatch even for someone claiming an administrator role', async () => {
+  it('denies ticket, security, and private commands before dispatch for members and generic admins', async () => {
     for (const [name, sub] of [
       ['config', 'status'],
       ['mod', 'ban'],
+      ['security', 'status'],
       ['voice', 'status'],
       ['voice', 'join'],
+      ['ticket', 'open'],
+      ['ticket', 'close'],
+      ['ticket', 'human'],
       ['ticket', 'note'],
       ['ticket', 'claim'],
       ['ticket', 'resolve'],
@@ -68,19 +69,25 @@ describe('Public slash menu and private command access', () => {
       await dispatch(input);
       expect(input.handler).not.toHaveBeenCalled();
       expect(input.reply).toHaveBeenCalledWith({
-        content: name === 'mod' ? MODERATION_DENIAL : PRIVATE_BOT_INFORMATION_REPLY,
+        content:
+          name === 'mod' || name === 'security'
+            ? MODERATION_DENIAL
+            : PRIVATE_BOT_INFORMATION_REPLY,
         ephemeral: true,
       });
     }
   });
-  it('allows public user features and the verified owner through dispatch', async () => {
+  it('allows essential public commands (/products, /ask, /privacy, /voice) and owner-only /config /ticket /security', async () => {
     for (const [name, sub, id] of [
-      ['ticket', 'open', memberId],
+      ['products', null, memberId],
+      ['ask', null, memberId],
       ['privacy', 'status', memberId],
       ['voice', 'opt-out', memberId],
       ['config', 'status', BOT_OWNER_ID],
+      ['ticket', 'claim', BOT_OWNER_ID],
+      ['security', 'status', BOT_OWNER_ID],
     ]) {
-      const input = interaction(name!, sub!, id);
+      const input = interaction(name!, sub, id);
       await dispatch(input);
       expect(input.handler).toHaveBeenCalledTimes(1);
     }

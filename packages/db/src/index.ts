@@ -60,4 +60,5 @@ if (process.env['NODE_ENV'] !== 'production') {
 
 export * from './localStore.js';
 export * from './kbV2Seed.js';
+export * from './knifeBabyPreset.js';
 export * from './dbHealth.js';

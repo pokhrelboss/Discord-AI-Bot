@@ -26,12 +26,13 @@ export interface RouteDecision {
 const DISENGAGE_REGEX =
   /^\s*(stop|stop replying|stop talking|shut up|be quiet|quiet|leave me alone|mute yourself|dont reply|don't reply)(\s+please)?[\s!.]*$/i;
 export const OWNER_REGEX = /\bwho\s+(made|created|built|owns|runs)\s+(you|this|the bot)\b/i;
-export const BOT_IDENTITY_REGEX = /\b(who are you|what are you|what is your name)\b/i;
+export const BOT_IDENTITY_REGEX =
+  /\b(who are you|what are you|what is your name|what\s+do\s+(?:you|we)\s+do|what\s+are\s+we|who\s+are\s+we|about\s+(?:this|your)\s+(?:company|brand|service|platform|ecosystem)|tell me about\s+(?:you|yourself|us|this server))\b/i;
 const IDENTITY_CHECK_REGEX = /\b(do you (know|remember) me|who am i|what is my name)\b/i;
 const PRODUCT_REGEX =
-  /\b(products?|prices?|pricing|catalog|plans?|subscription|purchase|checkout)\b/i;
-const SUPPORT_REGEX =
-  /\b(support|help|troubleshoot|refund|billing|ticket|order|invoice|licen[cs]e|activation)\b/i;
+  /\b(products?|prices?|pricing|catalog|plans?|editions?|subscription|purchase|checkout|cheapest|trial|cost|knife\.?baby|knife\s*web|universal|colorbot|zen|prime|fury|evo|aim\s*assist|magnet\s*aim|trigger\s*bot|humanization|recoil|valorant|cs2|counter.?strike|warzone|black\s*ops|battlefield|roblox|fortnite|rust|games?|features?|xp\s*rewards?|referrals?)\b/i;
+const HARDWARE_SUPPORT_REGEX =
+  /\b(support|help|troubleshoot|refund|billing|ticket|order|invoice|licen[cs]e|activation|hwid|reset|1pc|2pc|passthrough|arduino|leonardo|rp2040|host\s*shield|firmware|usb|download|setup|install|anti.?cheat|ban(?:ned|nable)?|undetect(?:ed)?|dashboard)\b/i;
 const SERVER_INFO_REGEX =
   /\b(server|rules?|channels?|roles?|staff|moderators?|announcements?|member count)\b/i;
 // No creator, relationship, brand, or provider identity is imposed on generated replies.
@@ -103,7 +104,7 @@ export function classifyMessageIntent(input: string, isTicketChannel = false): R
       needsRetrieval: true,
       checksLiveCatalog: false,
     };
-  if (SUPPORT_REGEX.test(text))
+  if (HARDWARE_SUPPORT_REGEX.test(text))
     return {
       intent: 'SUPPORT_ACCOUNT',
       path: 'kb_rag',

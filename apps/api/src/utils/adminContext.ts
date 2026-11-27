@@ -238,7 +238,7 @@ export function recordAuditMutation(params: {
 }
 
 export async function notifyBotReload(
-  scope: 'all' | 'voice' | 'server_kb' | 'stats' | 'memory' = 'all',
+  scope: 'all' | 'voice' | 'server_kb' | 'stats' | 'memory' | 'tickets' | 'security' = 'all',
   guildId?: string
 ): Promise<boolean> {
   try {

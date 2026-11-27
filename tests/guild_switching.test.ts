@@ -267,10 +267,12 @@ describe('Server Switching, Full Live Channel Discovery & Auto-Sync', () => {
     expect(updatedCfg.generalChannelId).toBe('new_chat_1');
     expect(updatedCfg.voiceChannelId).toBe('new_vc_1');
     expect(updatedCfg.supportCategoryId).toBeNull();
-    // Stale old channel removed and new chat auto-added as REPLY_ALL
+    // Stale old channel removed and new chat auto-added as SMART_CONVERSATION
     expect(updatedCfg.channelConfigs.some((c) => c.channelId === 'old_general_999')).toBe(false);
     expect(
-      updatedCfg.channelConfigs.some((c) => c.channelId === 'new_chat_1' && c.mode === 'REPLY_ALL')
+      updatedCfg.channelConfigs.some(
+        (c) => c.channelId === 'new_chat_1' && c.mode === 'SMART_CONVERSATION'
+      )
     ).toBe(true);
   });
 

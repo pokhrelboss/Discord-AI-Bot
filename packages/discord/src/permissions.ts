@@ -1,4 +1,5 @@
-import { PermissionsBitField, GuildMember, Channel, GuildTextBasedChannel, Role } from 'discord.js';
+import { PermissionsBitField, GuildMember, OverwriteResolvable } from 'discord.js';
+import { isBotOwner } from '@discord-ai/shared';
 
 export const BOT_REQUIRED_PERMISSIONS = [
   PermissionsBitField.Flags.ViewChannel,
@@ -23,9 +24,70 @@ export const MODERATION_PERMISSIONS = [
 /**
  * Checks if a member has any of the configured staff roles
  */
-export function memberHasRole(member: GuildMember, allowedRoleIds: string[]): boolean {
-  if (!allowedRoleIds || allowedRoleIds.length === 0) return false;
-  return member.roles.cache.some((role) => allowedRoleIds.includes(role.id));
+export function memberHasRole(
+  member: GuildMember | null | undefined,
+  allowedRoleIds: string[]
+): boolean {
+  const cache: any = member?.roles?.cache;
+  if (!cache || !allowedRoleIds || allowedRoleIds.length === 0) return false;
+  if (typeof cache.has === 'function') {
+    return allowedRoleIds.some((id) => cache.has(id));
+  }
+  if (typeof cache.some === 'function') {
+    return cache.some((role: any) => allowedRoleIds.includes(role.id));
+  }
+  return false;
+}
+
+/**
+ * Checks whether a Discord user is authorized to perform staff ticket actions
+ * (either configured bot owner or holder of an explicitly mapped staff role).
+ */
+export function isTicketStaffMember(
+  member: GuildMember | null | undefined,
+  userId: string,
+  staffRoleIds: string[] = []
+): boolean {
+  if (isBotOwner(userId)) return true;
+  return memberHasRole(member, staffRoleIds);
+}
+
+/**
+ * Formats a safe Discord ticket channel slug (max 90 chars).
+ */
+export function formatTicketChannelName(
+  format: string | undefined,
+  ticketNumber: number,
+  category = 'general',
+  username = 'user',
+  prefix = ''
+): string {
+  const padded = String(ticketNumber).padStart(4, '0');
+  const cleanCategory = category
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 20) || 'support';
+  const cleanUser = username
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 20) || 'member';
+
+  const base = (format || 'ticket-{num}')
+    .replace(/\{num\}/gi, padded)
+    .replace(/\{rawNum\}/gi, String(ticketNumber))
+    .replace(/\{category\}/gi, cleanCategory)
+    .replace(/\{user\}/gi, cleanUser);
+
+  const combined = `${prefix || ''}${base}`
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 90);
+
+  return combined || `ticket-${padded}`;
 }
 
 /**
@@ -70,24 +132,40 @@ export function buildTicketChannelOverwrites(
   guildId: string,
   ownerId: string,
   botUserId: string,
-  staffRoleIds: string[]
-) {
-  // @everyone: no access
-  const overwrites = [
-    {
-      id: guildId,
-      deny: [PermissionsBitField.Flags.ViewChannel],
-    },
-    // Ticket owner: read, send, read history
-    {
-      id: ownerId,
-      allow: [
+  staffRoleIds: string[],
+  options?: {
+    locked?: boolean;
+    addedUserIds?: string[];
+    claimedById?: string | null;
+    restrictOtherStaff?: boolean;
+  }
+): OverwriteResolvable[] {
+  const locked = Boolean(options?.locked);
+  const restrictOthers = Boolean(options?.restrictOtherStaff && options?.claimedById && !locked);
+  const memberAllow = locked
+    ? [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory]
+    : [
         PermissionsBitField.Flags.ViewChannel,
         PermissionsBitField.Flags.SendMessages,
         PermissionsBitField.Flags.ReadMessageHistory,
         PermissionsBitField.Flags.AttachFiles,
         PermissionsBitField.Flags.EmbedLinks,
-      ],
+      ];
+  const memberDeny = locked
+    ? [PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.AddReactions]
+    : [];
+
+  // @everyone: no access
+  const overwrites: OverwriteResolvable[] = [
+    {
+      id: guildId,
+      deny: [PermissionsBitField.Flags.ViewChannel],
+    },
+    // Ticket owner: read, send (unless locked), read history
+    {
+      id: ownerId,
+      allow: memberAllow,
+      ...(memberDeny.length > 0 ? { deny: memberDeny } : {}),
     },
     // Bot: full channel manage in this ticket
     {
@@ -104,21 +182,55 @@ export function buildTicketChannelOverwrites(
     },
   ];
 
-  // Staff roles: view, send, manage messages
-  for (const roleId of staffRoleIds) {
-    if (roleId) {
+  // Added ticket participants
+  for (const extraId of options?.addedUserIds || []) {
+    if (extraId && extraId !== ownerId && extraId !== botUserId && extraId !== options?.claimedById) {
       overwrites.push({
-        id: roleId,
-        allow: [
-          PermissionsBitField.Flags.ViewChannel,
-          PermissionsBitField.Flags.SendMessages,
-          PermissionsBitField.Flags.ReadMessageHistory,
-          PermissionsBitField.Flags.ManageMessages,
-          PermissionsBitField.Flags.AttachFiles,
-          PermissionsBitField.Flags.EmbedLinks,
-        ],
+        id: extraId,
+        allow: memberAllow,
+        ...(memberDeny.length > 0 ? { deny: memberDeny } : {}),
       });
     }
+  }
+
+  // Staff roles: view, send (unless restricted by an active claim), manage messages
+  for (const roleId of staffRoleIds) {
+    if (roleId) {
+      if (restrictOthers) {
+        overwrites.push({
+          id: roleId,
+          allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory],
+          deny: [PermissionsBitField.Flags.SendMessages],
+        });
+      } else {
+        overwrites.push({
+          id: roleId,
+          allow: [
+            PermissionsBitField.Flags.ViewChannel,
+            PermissionsBitField.Flags.SendMessages,
+            PermissionsBitField.Flags.ReadMessageHistory,
+            PermissionsBitField.Flags.ManageMessages,
+            PermissionsBitField.Flags.AttachFiles,
+            PermissionsBitField.Flags.EmbedLinks,
+          ],
+        });
+      }
+    }
+  }
+
+  // Claiming staff member always retains full send/manage access
+  if (options?.claimedById && options.claimedById !== ownerId && options.claimedById !== botUserId) {
+    overwrites.push({
+      id: options.claimedById,
+      allow: [
+        PermissionsBitField.Flags.ViewChannel,
+        PermissionsBitField.Flags.SendMessages,
+        PermissionsBitField.Flags.ReadMessageHistory,
+        PermissionsBitField.Flags.ManageMessages,
+        PermissionsBitField.Flags.AttachFiles,
+        PermissionsBitField.Flags.EmbedLinks,
+      ],
+    });
   }
 
   return overwrites;

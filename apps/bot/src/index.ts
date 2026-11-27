@@ -29,6 +29,8 @@ export const client = new Client({
     GatewayIntentBits.GuildPresences,
     GatewayIntentBits.DirectMessages,
     GatewayIntentBits.GuildModeration,
+    GatewayIntentBits.GuildWebhooks,
+    GatewayIntentBits.GuildExpressions,
   ],
   partials: [Partials.Message, Partials.Channel, Partials.User, Partials.GuildMember],
 });
